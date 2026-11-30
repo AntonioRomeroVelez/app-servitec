@@ -117,6 +117,18 @@ El modo demo no tiene empresas ni root: usa un superadmin y un admin locales.
 - Las hojas de las empresas no se editan a mano (no mover, ordenar ni borrar columnas o filas).
 - Git en Windows avisa de LF/CRLF: es normal.
 
+## Plan futuro: base de datos real (SaaS)
+
+Ideas acordadas con el dueño (30-11-2026) para cuando Google Sheets se quede corto. Nada de esto está hecho: es una guía, no una decisión cerrada.
+
+- **Aislamiento por empresa:** PostgreSQL compartido con `empresa_id` en todas las tablas y Row Level Security (RLS). Es el equivalente de `EMPRESA_ACTUAL`. La base debe imponer `empresa_id = empresa del usuario`, no solo el código. Esquema o base por empresa solo si un cliente grande lo exige. Nunca usar la `service_role` en el frontend.
+- **Roles:** columna de rol y políticas por rol; el root es un rol de plataforma sin acceso a las tablas de trabajo. `empresaId`, `autor` y `modificadoPor` los sigue poniendo el servidor (valores por defecto o triggers).
+- **Qué ayuda al migrar:** `src/api.js` ya elige el backend (la interfaz solo usa `call(accion, datos)`); las pruebas de `apps-script/test/` son la especificación (el backend nuevo debe pasarlas, sobre todo las de aislamiento entre empresas); `supabase/` y `src/supabase/transporte.js` son un punto de partida pero hay que actualizarlos a los roles, empresas e informes actuales.
+- **Ruta:** 1) esquema y políticas RLS; 2) backend con las mismas acciones que `Code.gs`; 3) pasar las pruebas de aislamiento; 4) script que copie cada hoja de empresa con su `empresa_id` y mueva las fotos; 5) cambiar el backend en `api.js`, con Sheets de respaldo un tiempo.
+- **Decidir antes:** autenticación (servicio de la plataforma o la propia), región y cumplimiento, facturación y límites por `plan`, dominio o subdominio por empresa (hoy `?empresa=`).
+- **Fotos:** no en la base. Almacenamiento de objetos (Cloudflare R2, Supabase Storage, S3 o B2) con ruta `empresa_id/AAAA-MM/visita_id/foto.jpg`, URLs firmadas y la fila con la referencia. Mantener la compresión actual (JPEG 1280 px, ~200 KB); sacar la miniatura (`mini`, hoy base64 en la hoja) a un archivo pequeño aparte. Orden de magnitud: ~1.000 fotos = ~200 MB (estimación, medir con datos reales).
+- **Optimizar visitas finalizadas de más de 3 meses:** de menos a más agresivo: índices `(empresa_id, estado, fecha)`; particionar Visitas, Informes, Fotos y Bitácora por fecha o empresa; sacar lo pesado (firma, checklist largo, miniaturas) de las filas; tarea diaria (como la limpieza de las 03:00) que pase a almacenamiento frío las fotos de visitas finalizadas hace más de 90 días y marque la foto como archivada (la miniatura se ve al instante y la original se recupera a demanda); guardar el PDF final del informe cerrado; los datos de la visita y el informe se quedan en la base (pesan poco). Retención por plan (por ejemplo 12 meses en básico, 36 en pro), a confirmar con cada empresa por razones legales o de garantía.
+
 ## Supabase (en desuso)
 
 `supabase/`, `src/supabase/transporte.js`, `apps-script-fotos/` y los comandos `npm run supabase:*` pertenecen a la versión anterior. No siguen las reglas actuales (roles, empresas, informes) y no hay que mantenerlos salvo que el dueño lo pida. La documentación de esa etapa está en el historial de este archivo (commit `4a1702d`). Si se tocan: `db push` necesita `--remote` (sin él apunta a una base local de otro proyecto) y nunca se usa la `service_role` en el frontend ni se piden claves en el chat.
