@@ -1,4 +1,5 @@
 <script setup>
+import CampoTexto from '../components/CampoTexto.vue'
 import BotonNuevo from '../components/BotonNuevo.vue'
 import Cargando from '../components/Cargando.vue'
 import Vacio from '../components/Vacio.vue'
@@ -93,10 +94,10 @@ async function alternarVisitas(c) {
     <form @submit.prevent="guardar">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <label class="etiqueta">Nombre
-        <input v-model.trim="form.nombre" class="campo" required maxlength="120" />
+        <CampoTexto v-model.trim="form.nombre" class="campo" required maxlength="120" />
       </label>
       <label class="etiqueta">Dirección
-        <input v-model.trim="form.direccion" class="campo" maxlength="200" />
+        <CampoTexto v-model.trim="form.direccion" class="campo" maxlength="200" />
       </label>
       <label class="etiqueta">Teléfono
         <input v-model.trim="form.telefono" type="tel" inputmode="tel" class="campo" maxlength="30" />

@@ -216,7 +216,7 @@ onMounted(() => cargar().catch(() => {}))
       </div>
       <div v-if="u.cargo || u.cedula || u.ciudad || u.telefono || u.correo || u.direccion" class="grid gap-1 rounded-xl bg-brand-50/70 p-2.5 sm:grid-cols-2">
         <Dato v-if="u.cargo" :icono="Briefcase" etiqueta="Cargo">{{ u.cargo }}</Dato>
-        <Dato v-if="u.cedula" :icono="IdCard" etiqueta="Cédula">{{ u.cedula }}</Dato>
+        <Dato v-if="u.cedula" :icono="IdCard" etiqueta="Cédula / RUC">{{ u.cedula }}</Dato>
         <Dato v-if="u.ciudad" :icono="MapPin" etiqueta="Ciudad">{{ u.ciudad }}</Dato>
         <Dato v-if="u.telefono" :icono="Phone" etiqueta="Teléfono">{{ u.telefono }}</Dato>
         <Dato v-if="u.correo" :icono="Mail" etiqueta="Correo" ajustar>{{ u.correo }}</Dato>

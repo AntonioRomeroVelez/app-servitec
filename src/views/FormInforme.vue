@@ -96,10 +96,10 @@ async function enviar() {
     <section class="tarjeta @container grid gap-3">
       <h3 class="flex items-center gap-2 font-semibold text-brand-900"><FileText :size="18" class="text-brand-600" aria-hidden="true" />Datos del informe</h3>
       <label class="etiqueta">Título
-        <input v-model.trim="form.titulo" class="campo" required maxlength="120" placeholder="Ej.: Mantenimiento de cámaras - Banco del Sur" />
+        <CampoTexto v-model.trim="form.titulo" class="campo" required maxlength="120" placeholder="Ej.: Mantenimiento de cámaras - Banco del Sur" />
       </label>
       <label class="etiqueta">Cliente
-        <input v-model.trim="form.cliente" class="campo" required placeholder="Nombre del cliente o empresa" />
+        <CampoTexto v-model.trim="form.cliente" class="campo" required placeholder="Nombre del cliente o empresa" />
       </label>
       <div class="grid grid-cols-2 gap-3 @3xl:grid-cols-4 [&>label]:grid-cols-1">
         <label class="etiqueta">Fecha
@@ -116,7 +116,7 @@ async function enviar() {
           </select>
         </label>
         <label class="etiqueta">Responsable
-          <input v-model.trim="form.responsable" class="campo" placeholder="Quién realizó el trabajo" />
+          <CampoTexto v-model.trim="form.responsable" class="campo" placeholder="Quién realizó el trabajo" />
         </label>
       </div>
     </section>
@@ -170,7 +170,7 @@ async function enviar() {
     <section class="tarjeta grid gap-3">
       <h3 class="flex items-center gap-2 font-semibold text-brand-900"><PenLine :size="18" class="text-brand-600" aria-hidden="true" />Conformidad del cliente</h3>
       <label class="etiqueta">Recibido por
-        <input v-model.trim="form.firmante" class="campo" autocomplete="off" placeholder="Nombre y apellido de quien recibe" />
+        <CampoTexto v-model.trim="form.firmante" class="campo" autocomplete="off" placeholder="Nombre y apellido de quien recibe" />
       </label>
       <FirmaPad v-model="form.firma" :nombre="form.firmante" />
     </section>

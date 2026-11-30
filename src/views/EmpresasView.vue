@@ -1,10 +1,11 @@
 <script setup>
+import CampoTexto from '../components/CampoTexto.vue'
 import BotonNuevo from '../components/BotonNuevo.vue'
 import Cargando from '../components/Cargando.vue'
 import Vacio from '../components/Vacio.vue'
 import PieFormulario from '../components/PieFormulario.vue'
 import { ref, reactive, computed, watch, onMounted } from 'vue'
-import { Building2, IdCard, KeyRound, Mail, Phone, Power, Users } from 'lucide-vue-next'
+import { Building2, Download, IdCard, KeyRound, Mail, Phone, Power, Users } from 'lucide-vue-next'
 import { call } from '../api'
 import { useToast } from '../composables/useToast'
 import { confirmar } from '../composables/useConfirmar'
@@ -153,6 +154,35 @@ async function restablecerAdmin(a) {
   }
 }
 
+// Copia completa del sistema (todas las empresas) como archivo JSON. Sin claves ni sesiones; las fotos siguen en Drive.
+const respaldando = ref(false)
+async function descargarRespaldo() {
+  const ok = await confirmar({
+    titulo: '¿Descargar la copia de seguridad completa?',
+    texto: 'Incluye los datos de todas las empresas y sus usuarios (sin claves). El archivo es confidencial: guárdalo en un lugar seguro. Las fotos no se incluyen; siguen en Drive.',
+    confirmar: 'Descargar',
+  })
+  if (!ok) return
+  respaldando.value = true
+  try {
+    const copia = await call('empresas_backup')
+    const f = new Date()
+    const p = (n) => String(n).padStart(2, '0')
+    const nombre = `servitec-respaldo-${p(f.getDate())}-${p(f.getMonth() + 1)}-${f.getFullYear()}-${p(f.getHours())}${p(f.getMinutes())}.json`
+    const url = URL.createObjectURL(new Blob([JSON.stringify(copia, null, 2)], { type: 'application/json' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: nombre })
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+    toast.exito('Copia de seguridad descargada.')
+  } catch (err) {
+    toast.error(err.message)
+  } finally {
+    respaldando.value = false
+  }
+}
+
 async function alternar(e) {
   const ok = await confirmar(
     e.activa
@@ -185,20 +215,23 @@ async function alternar(e) {
     </template>
   </BarraFiltros>
 
-  <p v-if="error && !creando" class="aviso-error mb-3">{{ error }}</p>
+  <div class="mb-3 flex justify-end">
+    <button type="button" class="btn-borde min-h-11 text-sm" :disabled="respaldando" @click="descargarRespaldo"><Download :size="16" aria-hidden="true" />{{ respaldando ? 'Preparando copia…' : 'Descargar copia de seguridad' }}</button>
+  </div>
 
+  <p v-if="error && !creando" class="aviso-error mb-3">{{ error }}</p>
   <Modal v-if="creando" :titulo="credenciales ? 'Empresa creada' : 'Nueva empresa'" @cerrar="cerrar">
     <CredencialesNuevas v-if="credenciales" v-bind="credenciales" de-root @listo="cerrar" />
     <form v-else @submit.prevent="guardar">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <label class="etiqueta">Nombre de la empresa
-        <input v-model.trim="form.nombre" class="campo" required maxlength="60" />
+        <CampoTexto v-model.trim="form.nombre" class="campo" required maxlength="60" />
       </label>
       <label class="etiqueta">Ciudad
-        <input v-model.trim="form.ciudad" class="campo" required />
+        <CampoTexto v-model.trim="form.ciudad" class="campo" required />
       </label>
-      <label class="etiqueta">Cédula
-        <input v-model.trim="form.cedula" class="campo" inputmode="numeric" maxlength="10" required />
+      <label class="etiqueta">Cédula o RUC
+        <input v-model.trim="form.cedula" class="campo" inputmode="numeric" maxlength="13" required />
       </label>
       <label class="etiqueta">Correo
         <input v-model.trim="form.correo" class="campo" type="email" autocapitalize="none" required />
@@ -218,10 +251,10 @@ async function alternar(e) {
     <form v-else-if="!admins.length" class="grid gap-3" @submit.prevent="crearAdmin">
       <p class="text-sm text-brand-800">Esta empresa no tiene superadministrador.</p>
       <label class="etiqueta">Ciudad
-        <input v-model.trim="nuevoDueno.ciudad" class="campo" required />
+        <CampoTexto v-model.trim="nuevoDueno.ciudad" class="campo" required />
       </label>
-      <label class="etiqueta">Cédula
-        <input v-model.trim="nuevoDueno.cedula" class="campo" inputmode="numeric" maxlength="10" required />
+      <label class="etiqueta">Cédula o RUC
+        <input v-model.trim="nuevoDueno.cedula" class="campo" inputmode="numeric" maxlength="13" required />
       </label>
       <label class="etiqueta">Correo
         <input v-model.trim="nuevoDueno.correo" class="campo" type="email" autocapitalize="none" required />

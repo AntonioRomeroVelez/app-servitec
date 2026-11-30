@@ -80,14 +80,41 @@ export function cedulaValida(cedula) {
   return (10 - (suma % 10)) % 10 === Number(c[9])
 }
 
-/** Por qué una cédula no es válida (mensaje para la persona), o '' si lo es. */
+const provinciaValida = (c) => {
+  const p = Number(c.slice(0, 2))
+  return (p >= 1 && p <= 24) || p === 30
+}
+const modulo11 = (c, coef, pos) => {
+  const suma = coef.reduce((s, k, i) => s + Number(c[i]) * k, 0)
+  const r = 11 - (suma % 11)
+  return (r === 11 ? 0 : r) === Number(c[pos])
+}
+
+/** Por qué un RUC (13 dígitos) no es válido, o ''. Persona natural: cédula + establecimiento; sociedad privada (3.º dígito 9) y pública (6). */
+function motivoRucInvalido(c) {
+  if (!provinciaValida(c)) return 'Los dos primeros dígitos (provincia) del RUC no son válidos: van del 01 al 24 o 30'
+  const tercero = Number(c[2])
+  if (tercero < 6) {
+    if (!cedulaValida(c.slice(0, 10))) return 'Los 10 primeros dígitos del RUC no son una cédula válida: revisa el número'
+    if (c.slice(10) === '000') return 'El RUC debe terminar en un establecimiento válido (001 o más)'
+  } else if (tercero === 9) {
+    if (!modulo11(c, [4, 3, 2, 7, 6, 5, 4, 3, 2], 9)) return 'El dígito verificador del RUC no corresponde: revisa el número'
+    if (c.slice(10) === '000') return 'El RUC debe terminar en un establecimiento válido (001 o más)'
+  } else if (tercero === 6) {
+    if (!modulo11(c, [3, 2, 7, 6, 5, 4, 3, 2], 8)) return 'El dígito verificador del RUC no corresponde: revisa el número'
+    if (c.slice(9) === '0000') return 'El RUC debe terminar en un establecimiento válido (0001 o más)'
+  } else return 'El tercer dígito del RUC no es válido'
+  return ''
+}
+
+/** Por qué una cédula o un RUC no es válido (mensaje para la persona), o '' si lo es. */
 export function motivoCedulaInvalida(cedula) {
   const c = String(cedula || '').trim()
-  if (!c) return 'Escribe la cédula'
-  if (!/^\d+$/.test(c)) return 'La cédula solo lleva números'
-  if (c.length !== 10) return `La cédula tiene 10 dígitos (tiene ${c.length})`
-  const provincia = Number(c.slice(0, 2))
-  if (!((provincia >= 1 && provincia <= 24) || provincia === 30)) return 'Los dos primeros dígitos (provincia) no son válidos: van del 01 al 24 o 30'
+  if (!c) return 'Escribe la cédula o el RUC'
+  if (!/^\d+$/.test(c)) return 'La cédula o el RUC solo llevan números'
+  if (c.length === 13) return motivoRucInvalido(c)
+  if (c.length !== 10) return `La cédula tiene 10 dígitos y el RUC 13 (tiene ${c.length})`
+  if (!provinciaValida(c)) return 'Los dos primeros dígitos (provincia) no son válidos: van del 01 al 24 o 30'
   if (Number(c[2]) >= 6) return 'El tercer dígito de la cédula debe ser menor a 6'
   if (!cedulaValida(c)) return 'El último dígito de la cédula (verificador) no corresponde: revisa el número'
   return ''

@@ -1,8 +1,8 @@
 <script setup>
+import CampoTexto from '../components/CampoTexto.vue'
 import PieFormulario from '../components/PieFormulario.vue'
-import { reactive, ref, computed, watch, onBeforeUnmount } from 'vue'
-import { BadgeCheck, Building2, CalendarDays, MessageSquareText, MapPin, MapPinCheck, UserPlus, X } from 'lucide-vue-next'
-import MapaModal from '../components/MapaModal.vue'
+import { reactive, ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
+import { BadgeCheck, Building2, CalendarDays, MessageSquareText, UserPlus } from 'lucide-vue-next'
 import { call } from '../api'
 import { useConfiguracion } from '../composables/useConfiguracion'
 import { useSinGuardar } from '../composables/useSinGuardar'
@@ -29,15 +29,25 @@ const form = reactive({
   ubicacion: props.inicial?.ubicacion ?? '', // punto del mapa "lat,lng" (opcional)
 })
 
-const verMapa = ref(false)
-function usarUbicacion({ ubicacion, direccion }) {
-  form.ubicacion = ubicacion
-  if (direccion) form.direccion = direccion
-  verMapa.value = false
+// Con la opción «Otro» se escribe el tipo a mano. Al editar, un tipo que ya no está en la lista se muestra como «Otro» con su texto.
+const OTRO = 'Otro'
+const hayOtro = computed(() => nombresTipos.value.includes(OTRO))
+const tipoPropio = ref('')
+if (hayOtro.value && form.tipo && !nombresTipos.value.includes(form.tipo)) {
+  tipoPropio.value = form.tipo
+  form.tipo = OTRO
+}
+const esOtro = computed(() => hayOtro.value && form.tipo === OTRO)
+
+function guardar() {
+  const datos = { ...form }
+  if (esOtro.value && tipoPropio.value.trim()) datos.tipo = tipoPropio.value.trim()
+  emit('guardar', datos, { enviarWhatsapp })
 }
 
-const original = JSON.stringify(form)
-const salir = useSinGuardar(() => JSON.stringify(form) !== original)
+
+const original = JSON.stringify([form, tipoPropio.value])
+const salir = useSinGuardar(() => JSON.stringify([form, tipoPropio.value]) !== original)
 const cancelar = async () => (await salir()) && emit('cancelar')
 defineExpose({ cancelar }) // la X y Escape de la ventana pasan por aquí
 
@@ -81,7 +91,14 @@ const estadoCliente = computed(() => {
 })
 
 // Al elegir un cliente registrado se completan la dirección y el teléfono que estén vacíos
+function elegirCliente(c) {
+  form.cliente = c.nombre
+  alEscribirCliente()
+}
 function alEscribirCliente() {
+  nextTick(completarDelCliente)
+}
+function completarDelCliente() {
   const c = registrado.value
   if (!c) return
   if (!form.direccion) form.direccion = c.direccion
@@ -90,15 +107,19 @@ function alEscribirCliente() {
 </script>
 
 <template>
-  <form class="flex flex-col gap-4" @submit.prevent="emit('guardar', { ...form }, { enviarWhatsapp })">
+  <form class="flex flex-col gap-4" @submit.prevent="guardar">
     <div class="grid gap-4 lg:grid-cols-3 lg:items-start">
       <section class="tarjeta grid content-start gap-3.5">
         <h3 class="flex items-center gap-2 font-semibold text-brand-900"><Building2 :size="18" class="text-brand-600" aria-hidden="true" />Cliente</h3>
-      <label class="etiqueta">Cliente
-        <input v-model.trim="form.cliente" class="campo" required maxlength="120" list="clientes-sugeridos" autocomplete="off" @input="alEscribirCliente" />
-        <datalist id="clientes-sugeridos">
-          <option v-for="c in sugerencias" :key="c.id" :value="c.nombre">{{ c.direccion }}</option>
-        </datalist>
+      <div class="grid gap-1.5">
+        <label class="etiqueta">Cliente
+          <CampoTexto v-model.trim="form.cliente" required maxlength="120" autocomplete="off" @update:model-value="alEscribirCliente" />
+        </label>
+        <ul v-if="sugerencias.length && buscado === form.cliente && !registrado" class="grid gap-1" aria-label="Clientes registrados">
+          <li v-for="c in sugerencias" :key="c.id">
+            <button type="button" class="btn-texto min-h-11 w-full justify-start text-left text-sm" @click="elegirCliente(c)">{{ c.nombre }}<span v-if="c.direccion" class="font-normal text-brand-700"> · {{ c.direccion }}</span></button>
+          </li>
+        </ul>
         <span v-if="estadoCliente === 'existente'" class="flex items-center gap-1.5 text-xs font-normal text-emerald-700">
           <BadgeCheck :size="14" aria-hidden="true" />
           Cliente registrado
@@ -107,22 +128,14 @@ function alEscribirCliente() {
           <UserPlus :size="14" aria-hidden="true" />
           Cliente nuevo: se registrará al guardar la visita
         </span>
-      </label>
+      </div>
       <label class="etiqueta">Teléfono
         <input v-model.trim="form.telefono" type="tel" inputmode="tel" class="campo" />
       </label>
       <div class="grid gap-1.5">
         <label class="etiqueta">Dirección
-          <input v-model.trim="form.direccion" class="campo" autocomplete="street-address" />
+          <CampoTexto v-model.trim="form.direccion" class="campo" autocomplete="street-address" />
         </label>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <button type="button" class="btn-borde min-h-11 text-sm" @click="verMapa = true"><MapPin :size="16" aria-hidden="true" />{{ form.ubicacion ? 'Cambiar el punto' : 'Ubicar en el mapa' }}</button>
-          <template v-if="form.ubicacion">
-            <span class="flex items-center gap-1 text-xs font-medium text-emerald-700"><MapPinCheck :size="14" aria-hidden="true" />Punto marcado</span>
-            <button type="button" class="enlace flex items-center gap-1" @click="form.ubicacion = ''"><X :size="14" aria-hidden="true" />Quitar punto</button>
-          </template>
-        </div>
-        <MapaModal v-if="verMapa" :ubicacion="form.ubicacion" :direccion="form.direccion" @aceptar="usarUbicacion" @cerrar="verMapa = false" />
       </div>
       </section>
       <section class="tarjeta grid content-start gap-3.5">
@@ -140,6 +153,9 @@ function alEscribirCliente() {
           <select v-model="form.tipo" class="campo">
             <option v-for="t in opcionesTipo" :key="t">{{ t }}</option>
           </select>
+        </label>
+        <label v-if="esOtro" class="etiqueta">Otro tipo de visita
+          <textarea v-model="tipoPropio" rows="1" class="campo resize-none" required maxlength="40" placeholder="Escribe el tipo de visita" />
         </label>
         <label class="etiqueta">Técnico asignado
           <select v-model="form.responsable" class="campo">

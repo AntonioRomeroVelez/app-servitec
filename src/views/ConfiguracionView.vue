@@ -1,4 +1,5 @@
 <script setup>
+import CampoTexto from '../components/CampoTexto.vue'
 import { reactive, ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { Building2, Palette, FileText, ListChecks, ImagePlus, Trash2, RotateCcw, Save, ArrowUp, ArrowDown, Plus, Check, ChevronDown, ChevronUp, ChevronRight, LayoutGrid, MessageCircle, FileDown, Loader, CircleAlert, Wand2 } from 'lucide-vue-next'
 import { useToast } from '../composables/useToast'
@@ -253,10 +254,10 @@ async function verEjemplo() {
       <form class="grid gap-3 p-4" @submit.prevent="guardar('empresa', { ...empresa })">
         <p class="text-sm text-brand-700">Aparecen en la pantalla de ingreso, en el encabezado y el pie de los informes en PDF y en los correos.</p>
         <label class="etiqueta">Nombre
-          <input v-model="empresa.nombre" class="campo" required maxlength="60" />
+          <CampoTexto v-model="empresa.nombre" class="campo" required maxlength="60" />
         </label>
         <label class="etiqueta">Subtítulo o eslogan
-          <input v-model="empresa.subtitulo" class="campo" maxlength="60" />
+          <CampoTexto v-model="empresa.subtitulo" class="campo" maxlength="60" />
         </label>
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="etiqueta">RUC o identificación fiscal
@@ -267,7 +268,7 @@ async function verEjemplo() {
           </label>
         </div>
         <label class="etiqueta">Dirección
-          <input v-model="empresa.direccion" class="campo" maxlength="160" />
+          <CampoTexto v-model="empresa.direccion" class="campo" maxlength="160" />
         </label>
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="etiqueta">Correo
@@ -423,7 +424,7 @@ async function verEjemplo() {
         <p class="text-sm text-brand-700">Los tipos aparecen al agendar visitas y crear informes; los primeros ítems de cada checklist se muestran como ejemplo en las actividades del informe. Cambiarlos no modifica lo ya registrado.</p>
         <div v-for="(t, i) in tipos" :key="i" class="grid gap-2 rounded-xl border border-brand-100 bg-brand-50/60 p-3">
           <div class="flex gap-1.5">
-            <input v-model="t.nombre" class="campo" required maxlength="40" placeholder="Nombre del tipo" :aria-label="`Nombre del tipo ${i + 1}`" />
+            <CampoTexto v-model="t.nombre" class="campo" required maxlength="40" placeholder="Nombre del tipo" :aria-label="`Nombre del tipo ${i + 1}`" />
             <button type="button" class="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-brand-200 bg-white" :disabled="i === 0" aria-label="Subir tipo" @click="mover(tipos, i, -1)"><ArrowUp :size="18" aria-hidden="true" /></button>
             <button type="button" class="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-brand-200 bg-white" :disabled="i === tipos.length - 1" aria-label="Bajar tipo" @click="mover(tipos, i, 1)"><ArrowDown :size="18" aria-hidden="true" /></button>
             <button type="button" class="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-red-300 bg-white text-red-700" :disabled="tipos.length === 1" aria-label="Quitar tipo" @click="quitarTipo(i)"><Trash2 :size="18" aria-hidden="true" /></button>
@@ -434,7 +435,7 @@ async function verEjemplo() {
           </button>
           <div v-if="abiertoTipo === i" class="grid gap-1.5">
             <div v-for="(_, j) in t.checklist" :key="j" class="flex gap-1.5">
-              <input v-model="t.checklist[j]" class="campo" maxlength="100" :aria-label="`Ítem ${j + 1} de ${t.nombre || 'este tipo'}`" />
+              <CampoTexto v-model="t.checklist[j]" class="campo" maxlength="100" :aria-label="`Ítem ${j + 1} de ${t.nombre || 'este tipo'}`" />
               <button type="button" class="flex min-h-11 min-w-10 items-center justify-center rounded-xl border border-brand-200 bg-white" :disabled="j === 0" aria-label="Subir ítem" @click="mover(t.checklist, j, -1)"><ArrowUp :size="16" aria-hidden="true" /></button>
               <button type="button" class="flex min-h-11 min-w-10 items-center justify-center rounded-xl border border-brand-200 bg-white" :disabled="j === t.checklist.length - 1" aria-label="Bajar ítem" @click="mover(t.checklist, j, 1)"><ArrowDown :size="16" aria-hidden="true" /></button>
               <button type="button" class="flex min-h-11 min-w-10 items-center justify-center rounded-xl border border-red-300 bg-white text-red-700" aria-label="Quitar ítem" @click="t.checklist.splice(j, 1)"><Trash2 :size="16" aria-hidden="true" /></button>

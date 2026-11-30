@@ -1,4 +1,5 @@
 <script setup>
+import CampoTexto from './CampoTexto.vue'
 import { reactive, ref, computed, watch, nextTick } from 'vue'
 import { ArrowDown, ArrowUp, Bold, Braces, CircleAlert, Code, Copy, Eye, Italic, List, Pencil, Plus, Quote, Smile, Strikethrough, Trash2 } from 'lucide-vue-next'
 import VistaPreviaWhatsapp from './VistaPreviaWhatsapp.vue'
@@ -144,7 +145,7 @@ const pestana = (si) => (si ? 'bg-brand-600 text-white' : 'text-brand-700')
       <div class="grid min-w-0 content-start gap-4" :class="{ 'max-lg:hidden': pantalla !== 'editar' }">
         <section class="tarjeta grid gap-3 sm:grid-cols-2">
           <label class="etiqueta">Nombre
-            <input v-model="form.nombre" class="campo" required maxlength="60" placeholder="Ej.: Confirmación de cita" />
+            <CampoTexto v-model="form.nombre" class="campo" required maxlength="60" placeholder="Ej.: Confirmación de cita" />
           </label>
           <label class="etiqueta">Tipo de notificación
             <select v-model="form.tipo" class="campo">

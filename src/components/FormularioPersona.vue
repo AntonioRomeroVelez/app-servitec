@@ -1,4 +1,5 @@
 <script setup>
+import CampoTexto from './CampoTexto.vue'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { Check, CircleAlert } from 'lucide-vue-next'
 import { generarUsuario, usuarioValido, motivoCedulaInvalida } from '../utils'
@@ -17,10 +18,10 @@ const props = defineProps({
   editando: Boolean, // al editar el usuario ya existe y no cambia
 })
 
-// Aviso de la cédula mientras se escribe: solo cuando ya tiene 10 dígitos o aparece algo que no es número
+// Aviso de la cédula mientras se escribe: solo cuando ya tiene 10 o 13 dígitos o aparece algo que no es número
 const avisoCedula = computed(() => {
   const c = String(props.form.cedula || '')
-  return c && (c.length >= 10 || /\D/.test(c)) ? motivoCedulaInvalida(c) : ''
+  return c && (c.length === 10 || c.length === 13 || c.length > 13 || /\D/.test(c)) ? motivoCedulaInvalida(c) : ''
 })
 
 const manual = ref(false) // la persona escribió su propio usuario: ya no se pisa con la sugerencia
@@ -93,12 +94,12 @@ onBeforeUnmount(() => {
 <template>
   <div class="grid content-start gap-3 lg:grid-cols-2 lg:items-start lg:gap-x-6">
     <label class="etiqueta lg:col-span-2">Nombres completos
-      <input v-model="form.nombre" class="campo" required autocomplete="off" maxlength="120" placeholder="Nombres y apellidos" />
+      <CampoTexto v-model="form.nombre" class="campo" required autocomplete="off" maxlength="120" placeholder="Nombres y apellidos" />
     </label>
 
     <div class="grid gap-3 sm:grid-cols-2">
-      <label class="etiqueta">Cédula
-        <input v-model="form.cedula" class="campo" required inputmode="numeric" autocomplete="off" maxlength="10" pattern="[0-9]{10}" title="10 dígitos" :aria-invalid="!!avisoCedula" />
+      <label class="etiqueta">Cédula o RUC
+        <input v-model="form.cedula" class="campo" required inputmode="numeric" autocomplete="off" maxlength="13" pattern="[0-9]{10}|[0-9]{13}" title="Cédula (10 dígitos) o RUC (13 dígitos)" :aria-invalid="!!avisoCedula" />
       </label>
       <label class="etiqueta">Teléfono
         <input v-model="form.telefono" class="campo" required type="tel" inputmode="tel" autocomplete="off" maxlength="20" />
@@ -123,14 +124,14 @@ onBeforeUnmount(() => {
     </label>
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="etiqueta">Ciudad
-        <input v-model="form.ciudad" class="campo" required autocomplete="off" maxlength="60" />
+        <CampoTexto v-model="form.ciudad" class="campo" required autocomplete="off" maxlength="60" />
       </label>
       <label class="etiqueta">Cargo (opcional)
-        <input v-model="form.cargo" class="campo" autocomplete="off" maxlength="60" />
+        <CampoTexto v-model="form.cargo" class="campo" autocomplete="off" maxlength="60" />
       </label>
     </div>
     <label class="etiqueta">Dirección (opcional)
-      <input v-model="form.direccion" class="campo" autocomplete="off" maxlength="160" />
+      <CampoTexto v-model="form.direccion" class="campo" autocomplete="off" maxlength="160" />
     </label>
 
     <label v-if="roles" class="etiqueta">Rol

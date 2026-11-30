@@ -340,3 +340,25 @@ test('los recordatorios y la limpieza recorren todas las empresas', () => {
   env.ejecutar('aplicarFormatos')
   env.ejecutar('registrarClientesExistentes')
 })
+
+test('la copia de seguridad completa es solo del root, trae todas las empresas y no incluye claves', () => {
+  const { env, root, otra, sa } = dosEmpresas()
+  const copia = env.ok('empresas_backup', {}, root)
+  assert.equal(copia.sistema, 'ServiTec')
+  assert.equal(copia.empresas.length, 2)
+  assert.ok(copia.empresas.every((e) => 'Visitas' in e.tablas && 'Informes' in e.tablas && 'Configuración' in e.tablas))
+  assert.ok(copia.principal.Usuarios.length >= 6)
+  assert.ok(copia.principal.Usuarios.every((u) => !('hash' in u) && !('salt' in u) && !('sesion' in u)))
+  assert.ok(!JSON.stringify(copia).includes('v2:'))
+  assert.equal(env.llamar('empresas_backup', {}, sa).code, 'FORBIDDEN')
+  assert.equal(env.llamar('empresas_backup', {}, otra.token).code, 'FORBIDDEN')
+})
+
+test('la cédula de un usuario puede ser un RUC válido; uno inválido se rechaza', () => {
+  const { env, sa } = entornoListo()
+  const base = datosUsuario('rucuno', 'tecnico', 61)
+  const u = env.ok('usuarios_create', { data: { ...base, cedula: '1790012344001' } }, sa)
+  assert.ok(u.id)
+  const malo = env.llamar('usuarios_create', { data: { ...datosUsuario('rucdos', 'tecnico', 62), cedula: '1790012345001' } }, sa)
+  assert.match(malo.error, /verificador/)
+})

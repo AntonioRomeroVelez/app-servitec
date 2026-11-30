@@ -1,4 +1,5 @@
 <script setup>
+import CampoTexto from './CampoTexto.vue'
 import { ref, h, render, onMounted, onBeforeUnmount } from 'vue'
 import { Check, CircleAlert, ExternalLink, LocateFixed, MapPin, Search } from 'lucide-vue-next'
 import Modal from './Modal.vue'
@@ -128,7 +129,7 @@ onBeforeUnmount(() => {
       <p class="text-xs text-brand-700/80" aria-live="polite">{{ ocupado === 'mapa' ? 'Cargando el mapa…' : ocupado === 'buscar' ? 'Buscando…' : ocupado === 'gps' ? 'Obteniendo tu ubicación…' : ocupado === 'direccion' ? 'Obteniendo la dirección…' : 'Toca el mapa o arrastra el marcador para ajustar el punto.' }}</p>
 
       <label class="etiqueta">Dirección
-        <input v-model="direccion" class="campo" maxlength="200" placeholder="Se completa al marcar el punto; puedes corregirla" />
+        <CampoTexto v-model="direccion" class="campo" maxlength="200" placeholder="Se completa al marcar el punto; puedes corregirla" />
       </label>
       <p v-if="error" class="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert"><CircleAlert :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />{{ error }}</p>
       <a v-if="punto" :href="enlaceGoogleMaps({ ubicacion: textoUbicacion(punto) })" target="_blank" rel="noopener" class="enlace flex items-center gap-1 self-start"><ExternalLink :size="14" aria-hidden="true" />Ver en Google Maps</a>

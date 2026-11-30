@@ -17,8 +17,8 @@ test('cédula ecuatoriana: dígito verificador, provincia y formato', () => {
 test('cédula: el mensaje dice qué está mal', () => {
   assert.equal(motivoCedulaInvalida('1710034065'), '')
   assert.match(motivoCedulaInvalida(''), /Escribe/)
-  assert.match(motivoCedulaInvalida('17100a4065'), /solo lleva números/)
-  assert.match(motivoCedulaInvalida('171003'), /10 dígitos \(tiene 6\)/)
+  assert.match(motivoCedulaInvalida('17100a4065'), /solo llevan números/)
+  assert.match(motivoCedulaInvalida('171003'), /RUC 13 \(tiene 6\)/)
   assert.match(motivoCedulaInvalida('9910034065'), /provincia/)
   assert.match(motivoCedulaInvalida('1790034065'), /tercer dígito/)
   assert.match(motivoCedulaInvalida('1234567890'), /verificador/)
@@ -73,4 +73,16 @@ test('el usuario sugerido cumple el formato permitido y cabe en 30 caracteres', 
   assert.ok(!usuarioValido('ab'))
   assert.ok(!usuarioValido('Carlos 4065'))
   assert.ok(usuarioValido('carlos.4065'))
+})
+
+test('RUC: persona natural, sociedad privada y pública', () => {
+  assert.equal(motivoCedulaInvalida('1710034065001'), '', 'persona natural: cédula + 001')
+  assert.equal(motivoCedulaInvalida('1790012344001'), '', 'sociedad privada')
+  assert.equal(motivoCedulaInvalida('1760000150001'), '', 'sociedad pública')
+  assert.match(motivoCedulaInvalida('1710034065000'), /establecimiento/)
+  assert.match(motivoCedulaInvalida('1710034066001'), /cédula válida/)
+  assert.match(motivoCedulaInvalida('1790012345001'), /verificador/)
+  assert.match(motivoCedulaInvalida('1760000160001'), /verificador/)
+  assert.match(motivoCedulaInvalida('9910034065001'), /provincia/)
+  assert.match(motivoCedulaInvalida('17100340650'), /RUC 13 \(tiene 11\)/)
 })

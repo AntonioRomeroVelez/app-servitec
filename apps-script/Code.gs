@@ -306,9 +306,18 @@ function aObjeto_(t, valores, fila, n, tz) {
             : "yyyy-MM-dd'T'HH:mm:ss";
       v = Utilities.formatDate(v, tz, fmt);
     }
-    o[h] = v;
+    o[h] = digitosComoTexto_(h, v);
   }
   return o;
+}
+
+// Cédula y teléfono son texto: si Sheets los convirtió en número perdió el cero inicial (0991234567 -> 991234567).
+// Los de 9 dígitos se devuelven con su cero (cédula de 10 dígitos y celular ecuatoriano de 10).
+function digitosComoTexto_(h, v) {
+  if (h !== "cedula" && h !== "telefono") return v;
+  if (typeof v !== "number") return v;
+  const s = String(v);
+  return /^\d{9}$/.test(s) ? "0" + s : s;
 }
 
 // Lee la tabla. Con `ligero` solo las columnas livianas (las primeras `t.ligeras`): es lo que usan los listados.
@@ -1015,6 +1024,18 @@ function aplicarFormatos() {
     if (t !== NOTIFICACIONES) completarColumnas_(t);
     const sh = tabla_(t);
     const ultima = sh.getLastRow();
+    // Columnas de texto (cédula, teléfono...): formato texto y, si ya se habían vuelto número, se restituye el cero inicial
+    (t.texto || []).forEach((h) => {
+      const col = t.headers.indexOf(h) + 1;
+      if (col < 1) return;
+      sh.getRange(1, col, sh.getMaxRows(), 1).setNumberFormat("@");
+      if (ultima >= 2) {
+        const rango = sh.getRange(2, col, ultima - 1, 1);
+        rango.setValues(
+          rango.getValues().map((v) => [digitosComoTexto_(h, v[0])]),
+        );
+      }
+    });
     Object.keys(t.formatos || {}).forEach((h) => {
       const col = t.headers.indexOf(h) + 1;
       sh.getRange(1, col, sh.getMaxRows(), 1).setNumberFormat(t.formatos[h]);
@@ -3119,21 +3140,58 @@ const TELEFONO_RE = /^[+\d][\d\s()-]*$/;
 const CORREO_PERSONA_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USUARIO_RE = /^[a-z0-9._-]{3,30}$/;
 
-function motivoCedulaInvalida_(c) {
-  if (!c) return "Escribe la cédula";
-  if (!/^\d+$/.test(c)) return "La cédula solo lleva números";
-  if (c.length !== 10)
-    return "La cédula tiene 10 dígitos (tiene " + c.length + ")";
-  const provincia = Number(c.slice(0, 2));
-  if (!((provincia >= 1 && provincia <= 24) || provincia === 30))
-    return "Los dos primeros dígitos (provincia) no son válidos: van del 01 al 24 o 30";
-  if (Number(c[2]) >= 6)
-    return "El tercer dígito de la cédula debe ser menor a 6";
+function provinciaValida_(c) {
+  const p = Number(c.slice(0, 2));
+  return (p >= 1 && p <= 24) || p === 30;
+}
+function cedulaModulo10_(c) {
   const suma = [2, 1, 2, 1, 2, 1, 2, 1, 2].reduce((s, k, i) => {
     const p = Number(c[i]) * k;
     return s + (p > 9 ? p - 9 : p);
   }, 0);
-  if ((10 - (suma % 10)) % 10 !== Number(c[9]))
+  return (10 - (suma % 10)) % 10 === Number(c[9]);
+}
+function modulo11_(c, coef, pos) {
+  const suma = coef.reduce((s, k, i) => s + Number(c[i]) * k, 0);
+  const r = 11 - (suma % 11);
+  return (r === 11 ? 0 : r) === Number(c[pos]);
+}
+
+// RUC (13 dígitos): persona natural (cédula + establecimiento), sociedad privada (3.er dígito 9) y pública (6)
+function motivoRucInvalido_(c) {
+  if (!provinciaValida_(c))
+    return "Los dos primeros dígitos (provincia) del RUC no son válidos: van del 01 al 24 o 30";
+  const tercero = Number(c[2]);
+  if (tercero < 6) {
+    if (!cedulaModulo10_(c))
+      return "Los 10 primeros dígitos del RUC no son una cédula válida: revisa el número";
+    if (c.slice(10) === "000")
+      return "El RUC debe terminar en un establecimiento válido (001 o más)";
+  } else if (tercero === 9) {
+    if (!modulo11_(c, [4, 3, 2, 7, 6, 5, 4, 3, 2], 9))
+      return "El dígito verificador del RUC no corresponde: revisa el número";
+    if (c.slice(10) === "000")
+      return "El RUC debe terminar en un establecimiento válido (001 o más)";
+  } else if (tercero === 6) {
+    if (!modulo11_(c, [3, 2, 7, 6, 5, 4, 3, 2], 8))
+      return "El dígito verificador del RUC no corresponde: revisa el número";
+    if (c.slice(9) === "0000")
+      return "El RUC debe terminar en un establecimiento válido (0001 o más)";
+  } else return "El tercer dígito del RUC no es válido";
+  return "";
+}
+
+function motivoCedulaInvalida_(c) {
+  if (!c) return "Escribe la cédula o el RUC";
+  if (!/^\d+$/.test(c)) return "La cédula o el RUC solo llevan números";
+  if (c.length === 13) return motivoRucInvalido_(c);
+  if (c.length !== 10)
+    return "La cédula tiene 10 dígitos y el RUC 13 (tiene " + c.length + ")";
+  if (!provinciaValida_(c))
+    return "Los dos primeros dígitos (provincia) no son válidos: van del 01 al 24 o 30";
+  if (Number(c[2]) >= 6)
+    return "El tercer dígito de la cédula debe ser menor a 6";
+  if (!cedulaModulo10_(c))
     return "El último dígito de la cédula (verificador) no corresponde: revisa el número";
   return "";
 }
@@ -3461,7 +3519,7 @@ function accionesSuperadmin_(req, yo, us, cache) {
 function accionesRoot_(req, yo, us, cache) {
   const accion = String(req.action);
   const me =
-    /^empresas_(list|create|update|admins|create_admin|restablecer_admin)$/.exec(
+    /^empresas_(list|create|update|admins|create_admin|restablecer_admin|backup)$/.exec(
       accion,
     );
   if (me) return gestionEmpresas_(me[1], req, yo, us, cache);
@@ -3556,6 +3614,38 @@ function crearSuperadminDeEmpresa_(empresaId, persona, usuario, clave, yo) {
   );
 }
 
+// Copia completa del sistema para el root: la hoja principal y la de cada empresa, tabla por tabla, tal como están. No incluye
+// las claves (salt, hash) ni las sesiones: nunca salen del servidor. Las fotos siguen en Drive; la tabla Fotos trae su driveId.
+function respaldoCompleto_(yo) {
+  const SECRETOS = ["salt", "hash", "sesion"];
+  const tabla = (t) => leer_(t).map((f) => {
+    const o = Object.assign({}, f);
+    delete o._row;
+    SECRETOS.forEach((c) => delete o[c]);
+    return o;
+  });
+  const ahora = new Date();
+  const principal = {};
+  [EMPRESAS, USUARIOS].forEach((t) => (principal[t.name] = tabla(t)));
+  principal[BITACORA.name] = enEmpresa_("", () => tabla(BITACORA));
+  const empresas = empresas_().map((e) => {
+    const tablas = {};
+    enEmpresa_(e.id, () =>
+      TABLAS_DE_EMPRESA().forEach((t) => (tablas[t.name] = tabla(t))),
+    );
+    return { id: e.id, nombre: e.nombre, carpetaId: e.carpetaId, hojaId: e.hojaId, tablas: tablas };
+  });
+  registrar_(yo.usuario, yo.rol, "Copia de seguridad completa", empresas.length + " empresas", "backup", "");
+  return {
+    sistema: "ServiTec",
+    version: 1,
+    generado: Utilities.formatDate(ahora, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss"),
+    generadoPor: yo.usuario,
+    principal: principal,
+    empresas: empresas,
+  };
+}
+
 /**
  * empresas_list
  * empresas_create { data: { nombre, ciudad, cedula, correo, telefono } } -> { empresaId, usuario, clave }
@@ -3563,10 +3653,13 @@ function crearSuperadminDeEmpresa_(empresaId, persona, usuario, clave, yo) {
  * empresas_update { id, data: { activa } }                                  habilitar o deshabilitar
  * empresas_admins { id } -> superadministradores, con su clave temporal si todavía no la cambiaron
  * empresas_restablecer_admin { id (del usuario) }                            vuelve a la clave temporal
+ * empresas_backup -> copia completa del sistema (todas las hojas, sin claves ni sesiones; las fotos quedan en Drive)
  */
 function gestionEmpresas_(op, req, yo, us, cache) {
   const d = req.data || {};
   const nombres = us.map((u) => String(u.usuario));
+
+  if (op === "backup") return respaldoCompleto_(yo);
 
   if (op === "list") {
     return empresas_()
