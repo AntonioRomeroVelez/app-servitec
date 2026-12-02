@@ -200,7 +200,7 @@ onMounted(() => cargar().catch(() => {}))
     </form>
   </Modal>
 
-  <ul class="grid gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
+  <ul class="grid grid-cols-1 gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
     <li v-for="u in pag.visibles.value" :key="u.id" class="tarjeta grid gap-2" :class="{ 'opacity-60': !u.activo }">
       <div class="flex items-start gap-3">
         <Avatar :nombre="u.nombre" :inactivo="!u.activo" />

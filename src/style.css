@@ -141,3 +141,14 @@
     transition: none;
   }
 }
+
+/* Botón de cerrar de los avisos (vue-sonner): zona táctil cómoda en el celular */
+[data-sonner-toast] [data-close-button] {
+  width: 2.25rem !important;
+  height: 2.25rem !important;
+}
+
+/* Un placeholder largo nunca debe salirse del campo: si no cabe, termina en puntos suspensivos */
+.campo::placeholder {
+  text-overflow: ellipsis;
+}

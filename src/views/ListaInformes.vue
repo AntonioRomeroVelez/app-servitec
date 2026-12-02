@@ -48,7 +48,7 @@ onBeforeUnmount(() => clearTimeout(temporizador))
     <button v-if="q.trim() || estado" type="button" class="btn-borde min-h-11 flex-none text-sm" @click="((q = ''), (estado = ''))">Quitar filtros</button>
   </Vacio>
 
-  <ul class="grid gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
+  <ul class="grid grid-cols-1 gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
     <li v-for="i in informes" :key="i.id">
       <button class="tarjeta grid w-full gap-1.5 border-l-4 text-left active:bg-brand-50" :class="bordeDeEstado(i.estado)" @click="$emit('abrir', i.id)">
         <span class="flex items-center justify-between gap-2">

@@ -110,7 +110,7 @@ onBeforeUnmount(() => {
 
     <div v-if="!editando" class="grid gap-1">
       <label class="etiqueta">Usuario de ingreso
-        <input :value="form.usuario" class="campo font-mono" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="30" placeholder="Se sugiere con el nombre y la cédula" @input="alEscribirUsuario($event.target.value)" />
+        <input :value="form.usuario" class="campo font-mono" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="30" placeholder="Se sugiere automáticamente" @input="alEscribirUsuario($event.target.value)" />
       </label>
       <p v-if="!form.usuario" class="text-xs text-brand-700/80">Se sugiere: primer nombre + últimos 4 dígitos de la cédula. Puedes cambiarlo.</p>
       <p v-else-if="estado === 'libre'" class="flex items-center gap-1 text-xs text-emerald-700"><Check :size="14" aria-hidden="true" />Disponible · {{ manual ? 'personalizado' : 'sugerido' }}</p>

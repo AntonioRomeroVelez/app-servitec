@@ -113,7 +113,7 @@ async function alternarVisitas(c) {
     <button v-if="q" type="button" class="btn-borde min-h-11 flex-none text-sm" @click="q = ''">Borrar búsqueda</button>
   </Vacio>
 
-  <ul class="grid gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
+  <ul class="grid grid-cols-1 gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
     <li v-for="c in C.items.value" :key="c.id" class="tarjeta grid gap-2.5">
         <div class="flex items-start gap-3">
           <Avatar :nombre="c.nombre" />

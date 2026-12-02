@@ -207,7 +207,7 @@ async function verEjemplo() {
   <div class="grid gap-3">
     <!-- Secciones siempre a la vista: se pasa de una a otra con un toque, sin tener que volver atrás -->
     <nav class="grid grid-cols-3 gap-1 rounded-2xl border border-brand-100 bg-white p-1 shadow-sm sm:flex" aria-label="Secciones de ajustes">
-      <button v-for="s in PESTANAS" :key="s.id" type="button" class="relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold sm:min-h-11 sm:flex-row sm:gap-2 sm:px-4 sm:text-sm" :class="abierta === s.id ? 'bg-brand-600 text-white' : 'text-brand-700 hover:bg-brand-50 active:bg-brand-100'" :aria-current="abierta === s.id ? 'page' : undefined" @click="entrar(s.id)">
+      <button v-for="s in PESTANAS" :key="s.id" type="button" class="relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-semibold sm:min-h-11 sm:flex-row sm:gap-2 sm:px-4 sm:text-sm" :class="abierta === s.id ? 'bg-brand-600 text-white' : 'text-brand-700 hover:bg-brand-50 active:bg-brand-100'" :aria-current="abierta === s.id ? 'page' : undefined" @click="entrar(s.id)">
         <component :is="s.icono" :size="18" class="shrink-0" aria-hidden="true" />
         <span class="max-w-full truncate">{{ s.corto }}</span>
         <span v-if="cambiada(s.id)" class="absolute top-1.5 right-1.5 size-2.5 rounded-full border border-white bg-amber-500 sm:static"><span class="sr-only">Sin guardar</span></span>

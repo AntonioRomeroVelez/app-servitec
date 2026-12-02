@@ -359,7 +359,7 @@ async function alternar(e) {
   <Vacio v-else-if="!empresas.length" :icono="Building2" texto="Todavía no hay empresas." />
   <Vacio v-else-if="!filtradas.length" :icono="Building2" texto="No hay empresas que coincidan." />
 
-  <ul class="grid gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
+  <ul class="grid grid-cols-1 gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
     <li v-for="e in pag.visibles.value" :key="e.id" class="tarjeta grid gap-3 border-l-4" :class="e.activa ? 'border-l-emerald-500' : 'border-l-red-400 opacity-80'">
       <div class="flex items-start gap-3">
         <Avatar :icono="Building2" :inactivo="!e.activa" />
@@ -378,7 +378,7 @@ async function alternar(e) {
         <Dato v-if="e.datos?.telefono" :icono="Phone" etiqueta="Teléfono">{{ e.datos.telefono }}</Dato>
         <Dato v-if="e.datos?.correo" :icono="Mail" etiqueta="Correo" ajustar>{{ e.datos.correo }}</Dato>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button class="btn-borde min-h-11 text-sm" @click="abrirAdmins(e)"><KeyRound :size="16" aria-hidden="true" />Superadministrador</button>
         <button class="btn-borde min-h-11 text-sm" @click="empresaUsoId = e.id"><Activity :size="16" aria-hidden="true" />Pagos y uso</button>
         <button class="btn-icono sm:ml-auto" :class="{ '!border-emerald-600 !text-emerald-700': !e.activa }" :aria-label="`${e.activa ? 'Desactivar' : 'Activar'} ${e.nombre}`" :title="e.activa ? 'Desactivar' : 'Activar'" @click="alternar(e)">

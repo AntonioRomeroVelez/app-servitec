@@ -55,7 +55,7 @@ const cuando = (iso) => {
 
 <template>
   <div class="grid gap-2">
-    <BarraFiltros v-if="!visitaId" v-model="q" placeholder="Buscar cliente, teléfono o plantilla" recargar @refrescar="cargar()">
+    <BarraFiltros v-if="!visitaId" v-model="q" placeholder="Buscar envío" recargar @refrescar="cargar()">
       <template #rapido>
         <select v-model="estado" class="campo !min-h-10 !w-auto !py-1.5 text-sm" aria-label="Estado">
           <option value="">Todos</option>

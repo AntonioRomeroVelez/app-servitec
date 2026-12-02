@@ -24,7 +24,7 @@ const emit = defineEmits(['elegir', 'alternar'])
     >
       <component :is="nodo.icono" v-if="nodo.icono" :size="20" class="shrink-0 text-brand-600" aria-hidden="true" />
       <span class="flex-1">{{ nodo.texto }}</span>
-      <span v-if="nodo.insignia" class="flex min-w-5 items-center justify-center rounded-full bg-acento px-1.5 text-[11px] leading-5 font-bold text-acento-texto">{{ nodo.insignia }}</span>
+      <span v-if="nodo.insignia" class="flex min-w-5 items-center justify-center rounded-full bg-acento px-1.5 text-xs leading-5 font-bold text-acento-texto">{{ nodo.insignia }}</span>
       <ChevronDown :size="18" class="shrink-0 text-brand-700/60 transition-transform duration-150" :class="{ 'rotate-180': abiertos.has(nodo.id) }" aria-hidden="true" />
     </button>
 
@@ -38,7 +38,7 @@ const emit = defineEmits(['elegir', 'alternar'])
     >
       <component :is="nodo.icono" v-if="nodo.icono" :size="20" class="shrink-0 text-brand-600" aria-hidden="true" />
       <span class="flex-1">{{ nodo.texto }}</span>
-      <span v-if="nodo.insignia" class="flex min-w-5 items-center justify-center rounded-full bg-acento px-1.5 text-[11px] leading-5 font-bold text-acento-texto">{{ nodo.insignia }}</span>
+      <span v-if="nodo.insignia" class="flex min-w-5 items-center justify-center rounded-full bg-acento px-1.5 text-xs leading-5 font-bold text-acento-texto">{{ nodo.insignia }}</span>
     </button>
 
     <!-- Subbotones en cascada, con una línea guía a la izquierda -->

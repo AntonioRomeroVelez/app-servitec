@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
   <Modal titulo="Ubicar en el mapa" @cerrar="emit('cerrar')">
     <div class="grid gap-3">
       <div class="flex gap-2">
-        <input v-model="busqueda" type="search" class="campo min-w-0 flex-1" placeholder="Buscar calle, lugar o ciudad" aria-label="Buscar en el mapa" enterkeyhint="search" @keydown.enter.prevent="buscar" />
+        <input v-model="busqueda" type="search" class="campo min-w-0 flex-1" placeholder="Buscar lugar o calle" aria-label="Buscar en el mapa" enterkeyhint="search" @keydown.enter.prevent="buscar" />
         <button type="button" class="btn !min-w-0 !flex-none !px-3" :disabled="!!ocupado" aria-label="Buscar" @click="buscar"><Search :size="18" aria-hidden="true" /></button>
         <button type="button" class="btn-borde !min-w-0 !flex-none !px-3" :disabled="!!ocupado" aria-label="Usar mi ubicación" title="Usar mi ubicación" @click="miUbicacion"><LocateFixed :size="18" aria-hidden="true" /></button>
       </div>

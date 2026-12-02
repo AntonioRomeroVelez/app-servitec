@@ -80,7 +80,8 @@ async function guardar() {
         <input v-model="form.pagadoHasta" type="date" class="campo" @change="alCambiarPagadoHasta" />
       </label>
       <label class="etiqueta">Teléfono de contacto de esta empresa (opcional)
-        <input v-model.trim="form.contactoPago" type="tel" inputmode="tel" class="campo" maxlength="40" placeholder="Si se deja vacío, se usa el de todas las empresas" />
+        <input v-model.trim="form.contactoPago" type="tel" inputmode="tel" class="campo" maxlength="40" placeholder="Opcional" />
+        <span class="text-xs font-normal text-brand-700">Si se deja vacío, se usa el de todas las empresas.</span>
       </label>
     </div>
     <p class="flex items-start gap-1.5 text-xs text-brand-700">

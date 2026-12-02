@@ -144,7 +144,7 @@ const pl = computed(() => datos.value?.plataforma)
             <li v-for="i in datos.ultimosInformes" :key="i.id">
               <button class="flex w-full items-center gap-3 rounded-xl border-l-4 bg-brand-50/70 px-3 py-2 text-left active:bg-brand-100" :class="bordeDeEstado(i.estado)" @click="$emit('informe', i.id)">
                 <span class="grid min-w-0 flex-1 gap-0.5">
-                  <span class="font-mono text-[11px] font-semibold text-brand-600">{{ i.numero || 'Sin número' }}</span>
+                  <span class="font-mono text-xs font-semibold text-brand-600">{{ i.numero || 'Sin número' }}</span>
                   <b class="line-clamp-2 text-sm wrap-anywhere text-brand-900">{{ i.titulo }}</b>
                   <Dato :icono="Building2" etiqueta="Cliente">{{ i.cliente }}</Dato>
                 </span>

@@ -75,9 +75,9 @@ function alTeclear(e) {
               <p class="truncate text-sm font-semibold">{{ usuario.nombre }}</p>
               <p class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-brand-100">
                 @{{ usuario.usuario }}
-                <span class="rounded-full bg-acento px-2 py-px text-[10px] font-bold text-acento-texto">{{ usuario.rol === 'root' ? 'Root' : usuario.plataforma ? 'Dueño de la plataforma' : usuario.rol }}</span>
+                <span class="rounded-full bg-acento px-2 py-px text-xs font-bold text-acento-texto">{{ usuario.rol === 'root' ? 'Root' : usuario.plataforma ? 'Dueño de la plataforma' : usuario.rol }}</span>
               </p>
-              <p v-if="usuario.plataforma && usuario.rol !== 'root'" class="mt-0.5 text-[11px] text-brand-100/80">Superadmin global · también {{ usuario.rol }} de su empresa</p>
+              <p v-if="usuario.plataforma && usuario.rol !== 'root'" class="mt-0.5 text-xs text-brand-100/80">Superadmin global · también {{ usuario.rol }} de su empresa</p>
             </div>
           </div>
         </div>

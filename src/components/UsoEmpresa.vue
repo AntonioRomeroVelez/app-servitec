@@ -181,7 +181,7 @@ watch(periodo, () => {
       </form>
 
       <Vacio v-if="!uso.usuarios.length" :icono="Users" texto="Esta empresa todavía no tiene administradores ni técnicos." />
-      <ul class="grid gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
+      <ul class="grid grid-cols-1 gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(24rem,1fr))]">
         <li v-for="u in uso.usuarios" :key="u.usuario" class="tarjeta grid gap-2.5 border-l-4" :class="u.enUso ? 'border-l-emerald-500' : 'border-l-brand-200'">
           <div class="flex items-start gap-3">
             <Avatar :nombre="u.nombre" :inactivo="!u.activo" />
