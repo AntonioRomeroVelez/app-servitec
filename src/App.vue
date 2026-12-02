@@ -165,8 +165,10 @@ function abrirVisita(id) {
 }
 
 // Detalle/edición de informe: el listado es liviano, así que se pide el registro completo (firma, checklist, observaciones)
-function abrirInforme(v, id) {
+// `reciente`: se acaba de crear o guardar y la respuesta ya trajo el registro completo, no hace falta pedirlo otra vez
+function abrirInforme(v, id, reciente = false) {
   ir(v, id)
+  if (reciente && I.items.value.find((x) => x.id === id)?._completo) return
   I.obtener(id).catch(() => {})
 }
 
@@ -269,7 +271,7 @@ function cerrarModal() {
 async function guardarInforme(data) {
   try {
     await I.actualizar(seleccionadoId.value, data)
-    abrirInforme('informe-detalle', seleccionadoId.value)
+    abrirInforme('informe-detalle', seleccionadoId.value, true)
   } catch {
     /* banner */
   }
@@ -279,7 +281,7 @@ async function crearInforme(data) {
   try {
     const item = await I.crear(data)
     visitaOrigen.value = null
-    abrirInforme('informe-detalle', item.id)
+    abrirInforme('informe-detalle', item.id, true)
   } catch {
     /* banner */
   }

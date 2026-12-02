@@ -175,7 +175,7 @@ function completarDelCliente() {
       <section class="tarjeta grid content-start gap-3.5">
         <h3 class="flex items-center gap-2 font-semibold text-brand-900"><MessageSquareText :size="18" class="text-brand-600" aria-hidden="true" />Detalles</h3>
       <label class="etiqueta">Notas
-        <textarea v-model="form.notas" rows="4" class="campo" placeholder="Motivo, accesos, materiales a llevar…" />
+        <textarea v-model="form.notas" rows="4" maxlength="2000" class="campo" placeholder="Motivo, accesos, materiales a llevar…" />
       </label>
       <label v-if="!inicial && config.whatsapp.activo" class="flex min-h-11 items-center gap-2.5 text-sm font-medium text-brand-900">
         <input v-model="enviarWhatsapp" type="checkbox" class="size-5 shrink-0 accent-brand-600" />

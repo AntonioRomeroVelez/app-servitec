@@ -2559,6 +2559,39 @@ function validarResponsable_(r, us) {
     throw fail_("Técnico inválido");
 }
 
+// Texto opcional con su largo máximo; devuelve el texto recortado o lanza el error
+function textoMax_(v, max, nombre, obligatorio) {
+  const t = v === undefined || v === null ? "" : String(v).trim();
+  if (obligatorio && !t) throw fail_(nombre + " es obligatorio");
+  if (t.length > max)
+    throw fail_(nombre + " es demasiado largo (máximo " + max + " caracteres)");
+  return t;
+}
+const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function fechaReal_(f) {
+  if (!FECHA_RE.test(String(f))) return false;
+  const p = String(f).split("-").map(Number);
+  const d = new Date(p[0], p[1] - 1, p[2]);
+  return d.getFullYear() === p[0] && d.getMonth() === p[1] - 1 && d.getDate() === p[2];
+}
+
+// Lo que el cliente envía al crear o cambiar una visita: solo se valida lo que viene (en cambios) o todo lo obligatorio (al crear)
+function validarVisita_(d, creando) {
+  const tiene = (c) => creando || d[c] !== undefined;
+  if (tiene("cliente")) textoMax_(d.cliente, 120, "El cliente", true);
+  if (tiene("direccion")) textoMax_(d.direccion, 200, "La dirección");
+  if (tiene("telefono")) textoMax_(d.telefono, 40, "El teléfono");
+  if (tiene("tipo")) textoMax_(d.tipo, 40, "El tipo de visita", true);
+  if (tiene("notas")) textoMax_(d.notas, 2000, "Las notas");
+  if (tiene("motivo")) textoMax_(d.motivo, 300, "El motivo");
+  if (tiene("fecha") && !fechaReal_(d.fecha)) throw fail_("La fecha no es válida");
+  if (tiene("hora") && !HORA_RE.test(String(d.hora || "")))
+    throw fail_("La hora no es válida (HH:mm)");
+  if (d.estado !== undefined && d.estado !== "" && ESTADOS_VISITA.indexOf(d.estado) < 0)
+    throw fail_("Estado inválido");
+}
+
 // Punto del mapa de una visita: vacío o "latitud,longitud" (misma regla que src/mapa.js)
 function validarUbicacion_(u) {
   if (u === undefined || u === null || u === "") return;
@@ -2573,9 +2606,19 @@ function asegurarUbicacion_() {
 }
 
 // ---------- Informes: validación, numeración y cierre ----------
+const ESTADOS_INFORME = ["Borrador", "En revisión", "Finalizado"];
 const MAX_CELDA = 45000; // las celdas de Sheets admiten 50.000 caracteres
 
-function validarInforme_(d) {
+function validarInforme_(d, creando) {
+  const tiene = (c) => creando || d[c] !== undefined;
+  if (tiene("titulo")) textoMax_(d.titulo, 120, "El título", true);
+  if (tiene("cliente")) textoMax_(d.cliente, 120, "El cliente", true);
+  if (tiene("tipo")) textoMax_(d.tipo, 40, "El tipo", true);
+  if (tiene("responsable")) textoMax_(d.responsable, 60, "El responsable");
+  if (tiene("firmante")) textoMax_(d.firmante, 120, "El firmante");
+  if (tiene("fecha") && !fechaReal_(d.fecha)) throw fail_("La fecha no es válida");
+  if (d.estado !== undefined && d.estado !== "" && ESTADOS_INFORME.indexOf(d.estado) < 0)
+    throw fail_("Estado inválido");
   if (d.checklist) {
     if (String(d.checklist).length > MAX_CELDA)
       throw fail_("El checklist es demasiado largo");
@@ -2743,6 +2786,9 @@ function recurso_(nombre, op, req, yo, us) {
       }
     }
     if (nombre === "visitas") {
+      validarVisita_(d, true);
+      if (d.estado === "Cancelada" && !String(d.motivo || "").trim())
+        throw fail_("Indica el motivo de la cancelación");
       validarResponsable_(d.responsable, us);
       validarUbicacion_(d.ubicacion);
       asegurarUbicacion_(); // las hojas anteriores reciben la columna nueva antes de escribir en ella
@@ -2760,8 +2806,10 @@ function recurso_(nombre, op, req, yo, us) {
       actualizado: now,
       empresaId: yo.empresaId,
     });
+    if (nombre === "visitas" && !item.estado) item.estado = ESTADOS_VISITA[0];
     if (nombre === "informes") {
-      validarInforme_(item);
+      validarInforme_(item, true);
+      if (!item.estado) item.estado = "Borrador";
       if (item.estado === "Finalizado")
         exigirChecklistCompleta_(item.checklist);
       item.numero = siguienteNumero_(yo.empresaId);
@@ -2819,6 +2867,7 @@ function recurso_(nombre, op, req, yo, us) {
         )
           throw fail_("Cambio de estado no permitido");
       }
+      validarVisita_(d, false);
       if (d.estado !== undefined && ESTADOS_VISITA.indexOf(d.estado) < 0)
         throw fail_("Estado inválido");
       const estadoFinal = d.estado === undefined ? cur.estado : d.estado;
@@ -2839,7 +2888,7 @@ function recurso_(nombre, op, req, yo, us) {
           "Informe finalizado: solo un administrador puede modificarlo",
           "FORBIDDEN",
         );
-      validarInforme_(d);
+      validarInforme_(d, false);
     }
     const item = Object.assign({}, limpiar_(cur), d, {
       id: cur.id,
