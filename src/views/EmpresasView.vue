@@ -1,15 +1,17 @@
 <script setup>
 import CampoTexto from '../components/CampoTexto.vue'
+import UsoEmpresa from '../components/UsoEmpresa.vue'
+import PagosEmpresa from '../components/PagosEmpresa.vue'
 import BotonNuevo from '../components/BotonNuevo.vue'
 import Cargando from '../components/Cargando.vue'
 import Vacio from '../components/Vacio.vue'
 import PieFormulario from '../components/PieFormulario.vue'
 import { ref, reactive, computed, watch, onMounted } from 'vue'
-import { Building2, Download, IdCard, KeyRound, Mail, Phone, Power, Users } from 'lucide-vue-next'
+import { Activity, Building2, CalendarClock, Download, IdCard, KeyRound, Mail, Phone, Power, Users } from 'lucide-vue-next'
 import { call } from '../api'
 import { useToast } from '../composables/useToast'
 import { confirmar } from '../composables/useConfirmar'
-import { normalizar, motivoCedulaInvalida, correoValido, telefonoValido } from '../utils'
+import { normalizar, motivoCedulaInvalida, correoValido, telefonoValido, fechaCorta } from '../utils'
 import CredencialesNuevas from '../components/CredencialesNuevas.vue'
 import BarraFiltros from '../components/BarraFiltros.vue'
 import Paginador from '../components/Paginador.vue'
@@ -154,6 +156,56 @@ async function restablecerAdmin(a) {
   }
 }
 
+// Uso, precios, costo y movimientos de una empresa
+const empresaUsoId = ref('')
+const empresaUso = computed(() => empresas.value.find((e) => e.id === empresaUsoId.value) || null)
+const refUso = ref(null)
+const refPagos = ref(null)
+async function cerrarUso() {
+  if ((await refPagos.value?.salir()) && (await refUso.value?.salir())) empresaUsoId.value = ''
+}
+
+// Estado del pago en la tarjeta de cada empresa
+const PAGO = {
+  sin_fecha: { texto: 'Sin fecha de pago', clase: 'bg-brand-100 text-brand-800' },
+  al_dia: { texto: 'Pago al día', clase: 'bg-emerald-100 text-emerald-800' },
+  por_vencer: { texto: 'Pago por vencer', clase: 'bg-amber-100 text-amber-900' },
+  vencido: { texto: 'Pago vencido', clase: 'bg-red-100 text-red-800' },
+}
+
+// Contacto para pagos: el mismo número para todas las empresas (cada una puede tener el suyo en sus pagos)
+const contacto = reactive({ nombre: '', telefono: '' })
+const editandoContacto = ref(false)
+const guardandoContacto = ref(false)
+let contactoOriginal = ''
+const salirDeContacto = useSinGuardar(() => editandoContacto.value && JSON.stringify(contacto) !== contactoOriginal)
+async function abrirContacto() {
+  try {
+    Object.assign(contacto, await call('empresas_contacto_get'))
+    contactoOriginal = JSON.stringify(contacto)
+    editandoContacto.value = true
+  } catch (e) {
+    toast.error(e.message)
+  }
+}
+async function cerrarContacto() {
+  if (await salirDeContacto()) editandoContacto.value = false
+}
+async function guardarContacto() {
+  guardandoContacto.value = true
+  try {
+    await call('empresas_contacto_set', { data: { ...contacto } })
+    toast.exito('Contacto para pagos guardado.')
+    contactoOriginal = JSON.stringify(contacto)
+    editandoContacto.value = false
+    await cargar()
+  } catch (e) {
+    toast.error(e.message)
+  } finally {
+    guardandoContacto.value = false
+  }
+}
+
 // Copia completa del sistema (todas las empresas) como archivo JSON. Sin claves ni sesiones; las fotos siguen en Drive.
 const respaldando = ref(false)
 async function descargarRespaldo() {
@@ -215,7 +267,8 @@ async function alternar(e) {
     </template>
   </BarraFiltros>
 
-  <div class="mb-3 flex justify-end">
+  <div class="mb-3 flex flex-wrap justify-end gap-2">
+    <button type="button" class="btn-borde min-h-11 text-sm" @click="abrirContacto"><Phone :size="16" aria-hidden="true" />Contacto para pagos</button>
     <button type="button" class="btn-borde min-h-11 text-sm" :disabled="respaldando" @click="descargarRespaldo"><Download :size="16" aria-hidden="true" />{{ respaldando ? 'Preparando copia…' : 'Descargar copia de seguridad' }}</button>
   </div>
 
@@ -278,6 +331,26 @@ async function alternar(e) {
     </ul>
     <p v-if="errorAdmins" class="aviso-error mt-3">{{ errorAdmins }}</p>
   </Modal>
+  <Modal v-if="editandoContacto" titulo="Contacto para pagos" @cerrar="cerrarContacto">
+    <form class="grid gap-3.5" @submit.prevent="guardarContacto">
+      <p class="text-sm text-brand-700">Es el número que ven los administradores de todas las empresas en el aviso de pago. Una empresa puede tener el suyo en su sección de pagos.</p>
+      <div class="grid gap-3.5 sm:grid-cols-2">
+        <label class="etiqueta">Nombre de quien recibe el pago
+          <CampoTexto v-model.trim="contacto.nombre" maxlength="60" placeholder="Ej.: Antonio Romero" />
+        </label>
+        <label class="etiqueta">Teléfono o WhatsApp
+          <input v-model.trim="contacto.telefono" type="tel" inputmode="tel" class="campo" required maxlength="40" />
+        </label>
+      </div>
+      <PieFormulario texto="Guardar contacto" :cargando="guardandoContacto" @cancelar="cerrarContacto" />
+    </form>
+  </Modal>
+  <Modal v-if="empresaUso" :titulo="`Pagos, uso y costos: ${empresaUso.nombre}`" @cerrar="cerrarUso">
+    <div class="grid gap-4">
+      <PagosEmpresa ref="refPagos" :empresa="empresaUso" @guardado="cargar" @alternar="alternar" />
+      <UsoEmpresa ref="refUso" :empresa-id="empresaUso.id" />
+    </div>
+  </Modal>
   <Modal v-if="claveEntregar" :titulo="claveEntregar.accion" @cerrar="claveEntregar = null">
     <CredencialesNuevas v-bind="claveEntregar" de-root @listo="claveEntregar = null" />
   </Modal>
@@ -296,6 +369,7 @@ async function alternar(e) {
             <span class="rounded-full px-2.5 py-0.5" :class="e.activa ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'">{{ e.activa ? 'Activa' : 'Desactivada' }}</span>
             <span class="rounded-full bg-brand-100 px-2.5 py-0.5 text-brand-800">Plan {{ e.plan }}</span>
             <span class="flex items-center gap-1 rounded-full bg-brand-100 px-2.5 py-0.5 text-brand-800"><Users :size="12" aria-hidden="true" />{{ e.usuarios }} {{ e.usuarios === 1 ? 'usuario' : 'usuarios' }}</span>
+            <span class="flex items-center gap-1 rounded-full px-2.5 py-0.5" :class="PAGO[e.pagos?.estado]?.clase || PAGO.sin_fecha.clase"><CalendarClock :size="12" aria-hidden="true" />{{ PAGO[e.pagos?.estado]?.texto || PAGO.sin_fecha.texto }}<template v-if="e.pagos?.fechaPago"> · {{ fechaCorta(e.pagos.fechaPago) }}</template></span>
           </span>
         </div>
       </div>
@@ -306,6 +380,7 @@ async function alternar(e) {
       </div>
       <div class="flex items-center gap-2">
         <button class="btn-borde min-h-11 text-sm" @click="abrirAdmins(e)"><KeyRound :size="16" aria-hidden="true" />Superadministrador</button>
+        <button class="btn-borde min-h-11 text-sm" @click="empresaUsoId = e.id"><Activity :size="16" aria-hidden="true" />Pagos y uso</button>
         <button class="btn-icono sm:ml-auto" :class="{ '!border-emerald-600 !text-emerald-700': !e.activa }" :aria-label="`${e.activa ? 'Desactivar' : 'Activar'} ${e.nombre}`" :title="e.activa ? 'Desactivar' : 'Activar'" @click="alternar(e)">
           <Power :size="18" aria-hidden="true" />
         </button>

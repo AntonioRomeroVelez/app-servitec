@@ -362,3 +362,105 @@ test('la cédula de un usuario puede ser un RUC válido; uno inválido se rechaz
   const malo = env.llamar('usuarios_create', { data: { ...datosUsuario('rucdos', 'tecnico', 62), cedula: '1790012345001' } }, sa)
   assert.match(malo.error, /verificador/)
 })
+
+test('el superadmin ve el uso de cada administrador y técnico de su empresa; otros roles no', () => {
+  const { env, sup, admin, tec, tec2, root } = entornoListo()
+  const v = env.ok('visitas_create', { data: datosVisita({ responsable: 'carlos' }) }, admin.token)
+  env.ok('visitas_update', { id: v.id, data: { estado: 'Aceptada' } }, tec.token)
+  env.ok('informes_create', { data: datosInforme({ visitaId: v.id, titulo: 'Uso 1' }) }, tec.token)
+
+  const uso = env.ok('uso_list', {}, sup)
+  const f = (u) => uso.usuarios.find((x) => x.usuario === u)
+  assert.equal(uso.usuarios.length, 5, 'admins y técnicos de la empresa; no el superadmin')
+  assert.ok(uso.usuarios.every((x) => x.rol === 'admin' || x.rol === 'tecnico'))
+  assert.ok(f('lucia').visitas >= 1 && f('lucia').enUso, 'la administradora creó la visita')
+  assert.ok(f('carlos').informes >= 1 && f('carlos').visitasAsignadas === 1, 'el técnico hizo el informe')
+  assert.ok(f('diego').ingresos >= 1 && f('diego').acciones === 0, 'solo ingresó: sin acciones de trabajo')
+  assert.equal(uso.resumen.total.total, 5)
+  assert.equal(uso.resumen.total.enUso + uso.resumen.total.sinUso, 5)
+
+  assert.equal(env.ok('uso_list', { desde: '2020-01-01', hasta: '2020-01-31' }, sup).resumen.total.enUso, 0, 'fuera del período no hay uso')
+  assert.match(env.llamar('uso_list', { desde: '2026-12-01', hasta: '2026-11-01' }, sup).error, /posterior/)
+  for (const token of [admin.token, tec.token, root]) assert.ok(env.llamar('uso_list', {}, token).error, 'solo el superadmin')
+})
+
+test('el root fija precios, ve el uso y el costo de cada empresa y los movimientos de su equipo', () => {
+  const { env, root, admin, tec, sup, empresaId } = entornoListo()
+  const v = env.ok('visitas_create', { data: datosVisita({ responsable: 'carlos' }) }, admin.token)
+  env.ok('visitas_update', { id: v.id, data: { estado: 'Aceptada' } }, tec.token)
+
+  assert.deepEqual(env.ok('empresas_list', {}, root)[0].precios, { precioBase: 0, precioAdmin: 0, precioTecnico: 0 })
+  const guardados = env.ok('empresas_precios', { id: empresaId, data: { precioBase: '10', precioAdmin: '5,5', precioTecnico: 3 } }, root)
+  assert.deepEqual(guardados, { precioBase: 10, precioAdmin: 5.5, precioTecnico: 3 })
+  assert.deepEqual(env.ok('empresas_list', {}, root)[0].precios, guardados, 'los precios quedan guardados')
+  assert.match(env.llamar('empresas_precios', { id: empresaId, data: { precioBase: -1, precioAdmin: 0, precioTecnico: 0 } }, root).error, /precio base/i)
+  assert.match(env.llamar('empresas_precios', { id: empresaId, data: { precioBase: 'abc', precioAdmin: 0, precioTecnico: 0 } }, root).error, /no es válido/)
+
+  const uso = env.ok('empresas_uso', { id: empresaId }, root)
+  assert.equal(uso.empresa.id, empresaId)
+  const { admins, tecnicos } = uso.resumen
+  assert.equal(uso.costos.porUso, 10 + admins.enUso * 5.5 + tecnicos.enUso * 3)
+  assert.equal(uso.costos.porUsuarios, 10 + admins.total * 5.5 + tecnicos.total * 3)
+  assert.ok(uso.costos.porUsuarios >= uso.costos.porUso)
+
+  const mov = env.ok('empresas_movimientos', { id: empresaId, limit: 5 }, root)
+  assert.ok(mov.total >= 3 && mov.items.length === 5 && mov.hasMore)
+  assert.ok(mov.items.every((m) => m.rol === 'admin' || m.rol === 'tecnico'))
+  assert.ok(mov.items.some((m) => /Visita/.test(m.accion)))
+  const solo = env.ok('empresas_movimientos', { id: empresaId, usuario: 'carlos' }, root)
+  assert.ok(solo.items.length >= 1 && solo.items.every((m) => m.usuario === 'carlos'))
+
+  for (const accion of ['empresas_precios', 'empresas_uso', 'empresas_movimientos'])
+    for (const token of [sup, admin.token, tec.token]) assert.equal(env.llamar(accion, { id: empresaId, data: {} }, token).code, 'FORBIDDEN', accion)
+})
+
+test('pagos: el root fija fechas y contacto; los administradores reciben el aviso con el número', () => {
+  const { env, root, sup, admin, tec, empresaId } = entornoListo()
+  const dia = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10) // la zona de la prueba es UTC
+  const avisoDe = (token) => env.ok('notificaciones_list', {}, token).items.find((i) => i.tipo === 'pago')
+
+  // sin fecha de pago no hay aviso
+  assert.equal(env.ok('empresas_list', {}, root)[0].pagos.estado, 'sin_fecha')
+  assert.equal(avisoDe(admin.token), undefined)
+
+  // contacto de pagos: uno para todas las empresas
+  assert.deepEqual(env.ok('empresas_contacto_get', {}, root), { nombre: '', telefono: '' })
+  assert.match(env.llamar('empresas_contacto_set', { data: { nombre: 'Soporte', telefono: 'abc' } }, root).error, /teléfono/)
+  env.ok('empresas_contacto_set', { data: { nombre: 'Antonio Romero', telefono: '0991234567' } }, root)
+
+  // vence en 3 días: aviso a los administradores, no a técnicos ni al superadmin
+  env.ok('empresas_pagos', { id: empresaId, data: { fechaPago: dia(3), pagadoHasta: dia(-27) } }, root)
+  const aviso = avisoDe(admin.token)
+  assert.match(aviso.mensaje, /en 3 días/)
+  assert.match(aviso.mensaje, /Antonio Romero al 0991234567/)
+  assert.equal(aviso.leida, false)
+  assert.ok(env.ok('notificaciones_list', { resumen: true }, admin.token).noLeidas >= 1, 'cuenta como sin leer')
+  assert.equal(avisoDe(tec.token), undefined)
+  assert.equal(env.ok('notificaciones_list', {}, sup).items.find((i) => i.tipo === 'pago'), undefined)
+
+  // número propio de la empresa: se adapta
+  env.ok('empresas_pagos', { id: empresaId, data: { fechaPago: dia(3), pagadoHasta: '', contactoPago: '0987654321' } }, root)
+  assert.match(avisoDe(admin.token).mensaje, /0987654321/)
+
+  // vencido
+  env.ok('empresas_pagos', { id: empresaId, data: { fechaPago: dia(-2), pagadoHasta: dia(-32) } }, root)
+  assert.equal(avisoDe(admin.token).titulo, 'Pago vencido')
+  assert.equal(env.ok('empresas_list', {}, root)[0].pagos.estado, 'vencido')
+
+  // pagó: pagado hasta cubre la fecha, o la fecha aún está lejos -> sin aviso
+  env.ok('empresas_pagos', { id: empresaId, data: { fechaPago: dia(-2), pagadoHasta: dia(28) } }, root)
+  assert.equal(avisoDe(admin.token), undefined)
+  assert.equal(env.ok('empresas_list', {}, root)[0].pagos.estado, 'al_dia')
+  env.ok('empresas_pagos', { id: empresaId, data: { fechaPago: dia(20), pagadoHasta: '' } }, root)
+  assert.equal(avisoDe(admin.token), undefined)
+
+  // validaciones y permisos
+  assert.match(env.llamar('empresas_pagos', { id: empresaId, data: { fechaPago: '2026-02-31' } }, root).error, /fecha de pago/)
+  assert.match(env.llamar('empresas_pagos', { id: empresaId, data: { fechaPago: dia(1), contactoPago: 'x' } }, root).error, /teléfono/)
+  for (const accion of ['empresas_pagos', 'empresas_contacto_set', 'empresas_contacto_get'])
+    for (const token of [sup, admin.token, tec.token]) assert.equal(env.llamar(accion, { id: empresaId, data: {} }, token).code, 'FORBIDDEN', accion)
+
+  // desactivada por falta de pago: el ingreso dice a qué número comunicarse
+  env.ok('empresas_update', { id: empresaId, data: { activa: false } }, root)
+  assert.match(env.llamar('login', { usuario: 'lucia', clave: 'Clave-Definitiva-77' }).error, /desactivada.*al 0991234567/)
+})

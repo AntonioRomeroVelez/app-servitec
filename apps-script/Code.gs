@@ -154,6 +154,12 @@ const EMPRESAS = {
     "actualizado",
     "hojaId",
     "carpetaId",
+    "precioBase",
+    "precioAdmin",
+    "precioTecnico",
+    "fechaPago",
+    "pagadoHasta",
+    "contactoPago",
   ],
   formatos: { creado: "dd-MM-yyyy HH:mm", actualizado: "dd-MM-yyyy HH:mm" },
 };
@@ -2211,18 +2217,21 @@ function ultimasNotificaciones_() {
  */
 function notificaciones_(op, req, yo) {
   const mias = ultimasNotificaciones_().filter((n) => n.usuario === yo.usuario);
-  const noLeidas = mias.filter((n) => !esTrue_(n.leida)).length;
+  const pago = op === "list" ? avisoDePago_(yo) : null; // el aviso de pago siempre cuenta como sin leer
+  const noLeidas = mias.filter((n) => !esTrue_(n.leida)).length + (pago ? 1 : 0);
 
   if (op === "list") {
     if (req.resumen) return { noLeidas: noLeidas };
-    const items = mias
-      .sort((a, b) => menorQue_(String(b.creado), String(a.creado)))
-      .slice(0, 50)
-      .map((n) => {
-        const c = limpiar_(n);
-        c.leida = esTrue_(n.leida);
-        return c;
-      });
+    const items = (pago ? [pago] : []).concat(
+      mias
+        .sort((a, b) => menorQue_(String(b.creado), String(a.creado)))
+        .slice(0, 50)
+        .map((n) => {
+          const c = limpiar_(n);
+          c.leida = esTrue_(n.leida);
+          return c;
+        }),
+    );
     return { items: items, noLeidas: noLeidas };
   }
 
@@ -2521,7 +2530,7 @@ function doGet() {
 
 // Acciones que no modifican hojas: no toman el lock, así un login o una consulta no esperan a una subida de fotos
 const ES_LECTURA =
-  /^(login|logout|me|configuracion_get|tecnicos_list|usuarios_list|(informes|visitas)_(list|get)|fotos_(list|get)|clientes_list|notificaciones_list|usuarios_(sugerir|disponible)|dashboard_resumen|empresas_(list|admins|config_get)|whatsapp_(plantillas_list|previsualizar|envios_list))$/;
+  /^(login|logout|me|configuracion_get|tecnicos_list|usuarios_list|(informes|visitas)_(list|get)|fotos_(list|get)|clientes_list|notificaciones_list|usuarios_(sugerir|disponible)|dashboard_resumen|empresas_(list|admins|config_get|uso|movimientos|contacto_get)|uso_list|whatsapp_(plantillas_list|previsualizar|envios_list))$/;
 
 function doPost(e) {
   let lock = null;
@@ -3107,7 +3116,11 @@ function handle_(req, us) {
     cache.remove("f_" + nombre);
     if (!esRoot_(u) && !empresaActiva_(u.empresaId))
       throw fail_(
-        "Tu empresa está desactivada. Comunícate con el administrador de la plataforma.",
+        "Tu empresa está desactivada. Comunícate con el administrador de la plataforma" +
+          (pagosDe_(empresaPorId_(u.empresaId) || {}).contacto.telefono
+            ? " al " + pagosDe_(empresaPorId_(u.empresaId) || {}).contacto.telefono
+            : "") +
+          ".",
       );
     registrar_(
       u.usuario,
@@ -3554,6 +3567,7 @@ function accionesSuperadmin_(req, yo, us, cache) {
     accion,
   );
   if (mu) return gestionUsuarios_(mu[1], req, yo, us, cache);
+  if (accion === "uso_list") return usoDeEmpresa_(yo.empresaId, req, us);
   if (accion === "dashboard_resumen") return resumenVacio_();
   if (accion === "notificaciones_list") return { items: [], noLeidas: 0 };
   if (accion === "notificaciones_leer") return true;
@@ -3563,12 +3577,121 @@ function accionesSuperadmin_(req, yo, us, cache) {
   throw fail_("Sin permisos", "FORBIDDEN");
 }
 
+/**
+ * uso_list { desde?, hasta? } (superadmin) -> uso de cada administrador y técnico de su empresa en el período
+ * (por defecto los últimos 30 días). Sale de la Bitácora y de las visitas: ingresos, visitas, informes, fotos y otras acciones.
+ * "En uso" = ingresó o hizo algo en el período; es la base para decidir cuánto se cobra.
+ * El root pide lo mismo de cualquier empresa con empresas_uso (y ahí se suma el costo según sus precios).
+ */
+function usoDeEmpresa_(empresaId, req, us) {
+  return enEmpresa_(empresaId, () => calcularUso_(empresaId, req, us));
+}
+
+function calcularUso_(empresaId, req, us) {
+  const yo = { empresaId: empresaId };
+  const tz = Session.getScriptTimeZone();
+  const dia = (d) => Utilities.formatDate(d, tz, "yyyy-MM-dd");
+  const hoy = new Date();
+  const hasta = fechaReal_(req.hasta) ? String(req.hasta) : dia(hoy);
+  const desde = fechaReal_(req.desde)
+    ? String(req.desde)
+    : dia(new Date(hoy.getTime() - 29 * 86400000));
+  if (desde > hasta) throw fail_("La fecha inicial es posterior a la final");
+  if ((new Date(hasta) - new Date(desde)) / 86400000 > 366)
+    throw fail_("El período no puede pasar de un año");
+
+  const equipo = us.filter(
+    (u) =>
+      u.empresaId === yo.empresaId &&
+      (u.rol === "admin" || u.rol === "tecnico") &&
+      vigente_(u),
+  );
+  const filas = {};
+  equipo.forEach((u) => {
+    filas[u.usuario] = {
+      usuario: u.usuario,
+      nombre: u.nombre,
+      rol: u.rol,
+      activo: esTrue_(u.activo),
+      ingresos: 0,
+      visitas: 0,
+      informes: 0,
+      fotos: 0,
+      otras: 0,
+      visitasAsignadas: 0,
+      visitasRealizadas: 0,
+      ultimoIngreso: "",
+      ultimaActividad: "",
+    };
+  });
+
+  const marca = (b) => b.fecha + " " + String(b.hora || "");
+  leer_(BITACORA).forEach((b) => {
+    if (b.empresaId !== yo.empresaId) return;
+    const f = filas[b.usuario];
+    if (!f) return;
+    const cuando = marca(b);
+    if (b.accion === "Inicio de sesión" && cuando > f.ultimoIngreso)
+      f.ultimoIngreso = cuando; // el último ingreso se informa aunque sea anterior al período
+    if (cuando > f.ultimaActividad) f.ultimaActividad = cuando;
+    if (b.fecha < desde || b.fecha > hasta) return;
+    const a = String(b.accion);
+    if (a === "Inicio de sesión") f.ingresos++;
+    else if (/^Visita/.test(a)) f.visitas++;
+    else if (/^Informe/.test(a)) f.informes++;
+    else if (/^Foto/.test(a)) f.fotos++;
+    else if (a !== "Cambio de clave" && a.indexOf("Bloqueo") !== 0) f.otras++;
+  });
+
+  leer_(VISITAS, true).forEach((v) => {
+    const f = filas[v.responsable];
+    if (!f || v.empresaId !== yo.empresaId) return;
+    if (v.fecha < desde || v.fecha > hasta) return;
+    f.visitasAsignadas++;
+    if (v.estado === "Realizada") f.visitasRealizadas++;
+  });
+
+  const usuarios = Object.keys(filas)
+    .map((k) => {
+      const f = filas[k];
+      f.acciones = f.visitas + f.informes + f.fotos + f.otras;
+      f.enUso = f.ingresos > 0 || f.acciones > 0;
+      return f;
+    })
+    .sort(
+      (a, b) =>
+        b.acciones - a.acciones ||
+        b.ingresos - a.ingresos ||
+        menorQue_(a.nombre, b.nombre),
+    );
+  const por = (rol) => usuarios.filter((u) => u.rol === rol);
+  const resumen = (lista) => ({
+    total: lista.length,
+    enUso: lista.filter((u) => u.enUso).length,
+    sinUso: lista.filter((u) => !u.enUso).length,
+  });
+  return {
+    desde: desde,
+    hasta: hasta,
+    resumen: {
+      admins: resumen(por("admin")),
+      tecnicos: resumen(por("tecnico")),
+      total: resumen(usuarios),
+      ingresos: usuarios.reduce((s, u) => s + u.ingresos, 0),
+      visitas: usuarios.reduce((s, u) => s + u.visitas, 0),
+      informes: usuarios.reduce((s, u) => s + u.informes, 0),
+      fotos: usuarios.reduce((s, u) => s + u.fotos, 0),
+    },
+    usuarios: usuarios,
+  };
+}
+
 // ---------- Root: empresas y sus superadministradores ----------
 // Lo único que puede hacer el root. Las listas de una empresa se responden vacías porque no pertenece a ninguna.
 function accionesRoot_(req, yo, us, cache) {
   const accion = String(req.action);
   const me =
-    /^empresas_(list|create|update|admins|create_admin|restablecer_admin|backup)$/.exec(
+    /^empresas_(list|create|update|admins|create_admin|restablecer_admin|backup|precios|uso|movimientos|pagos|contacto_get|contacto_set)$/.exec(
       accion,
     );
   if (me) return gestionEmpresas_(me[1], req, yo, us, cache);
@@ -3702,6 +3825,11 @@ function respaldoCompleto_(yo) {
  * empresas_update { id, data: { activa } }                                  habilitar o deshabilitar
  * empresas_admins { id } -> superadministradores, con su clave temporal si todavía no la cambiaron
  * empresas_restablecer_admin { id (del usuario) }                            vuelve a la clave temporal
+ * empresas_precios { id, data: { precioBase, precioAdmin, precioTecnico } }          precios mensuales (USD) de la empresa
+ * empresas_uso { id, desde?, hasta? } -> uso de su equipo en el período, con los precios y el costo
+ * empresas_movimientos { id, desde?, hasta?, usuario?, limit, offset } -> lo que hicieron sus administradores y técnicos
+ * empresas_pagos { id, data: { fechaPago, pagadoHasta, contactoPago? } }   fecha de pago y hasta cuándo ha pagado
+ * empresas_contacto_get / empresas_contacto_set { data: { nombre, telefono } }   contacto para pagos, igual para todas las empresas
  * empresas_backup -> copia completa del sistema (todas las hojas, sin claves ni sesiones; las fotos quedan en Drive)
  */
 function gestionEmpresas_(op, req, yo, us, cache) {
@@ -3719,6 +3847,8 @@ function gestionEmpresas_(op, req, yo, us, cache) {
         activa: esTrue_(e.activa),
         creado: e.creado,
         usuarios: us.filter((u) => u.empresaId === e.id && vigente_(u)).length,
+        precios: preciosDe_(e),
+        pagos: pagosDe_(e),
         datos: configuracion_(e.id).empresa,
       }))
       .sort((a, b) => menorQue_(String(b.creado), String(a.creado)));
@@ -3754,6 +3884,9 @@ function gestionEmpresas_(op, req, yo, us, cache) {
     return { empresaId: empresa.id, usuario: usuario, clave: clave };
   }
 
+  if (op === "contacto_get") return contactoGlobal_();
+  if (op === "contacto_set") return guardarContactoGlobal_(d, yo);
+
   if (op === "restablecer_admin") {
     const cur = us.filter(
       (u) => u.id === req.id && u.rol === "superadmin" && vigente_(u),
@@ -3783,6 +3916,18 @@ function gestionEmpresas_(op, req, yo, us, cache) {
 
   const empresa = empresaPorId_(req.id);
   if (!empresa) throw fail_("No encontrado");
+
+  if (op === "uso") {
+    const uso = usoDeEmpresa_(empresa.id, req, us);
+    uso.empresa = { id: empresa.id, nombre: empresa.nombre };
+    uso.precios = preciosDe_(empresa);
+    uso.costos = costosDe_(uso, uso.precios);
+    return uso;
+  }
+  if (op === "movimientos") return movimientosDe_(empresa, req, us);
+  if (op === "pagos") return guardarPagos_(empresa, d, yo);
+  if (op === "precios") return guardarPrecios_(empresa, d, yo);
+
   const supers = us.filter(
     (u) => u.empresaId === empresa.id && u.rol === "superadmin" && vigente_(u),
   );
@@ -3838,6 +3983,258 @@ function gestionEmpresas_(op, req, yo, us, cache) {
     empresa.id,
   );
   return true;
+}
+
+// ---------- Pagos de las empresas ----------
+// El root fija la fecha de pago de cada empresa y hasta cuándo ha pagado; los administradores reciben un aviso (notificación)
+// con la fecha y el número de contacto. Activar o desactivar la empresa sigue siendo manual (empresas_update).
+const DIAS_AVISO_PAGO = 7;
+
+function contactoGlobal_() {
+  try {
+    const c = JSON.parse(
+      PropertiesService.getScriptProperties().getProperty("CONTACTO_PAGO") || "{}",
+    );
+    return { nombre: String(c.nombre || ""), telefono: String(c.telefono || "") };
+  } catch (e) {
+    return { nombre: "", telefono: "" };
+  }
+}
+
+function telefonoPagoValido_(t) {
+  const digitos = String(t).replace(/\D/g, "").length;
+  return TELEFONO_RE.test(String(t)) && digitos >= 7 && digitos <= 15 && String(t).length <= 40;
+}
+
+// Un solo número para todas las empresas; cada empresa puede tener el suyo (contactoPago) si el root lo indica
+function guardarContactoGlobal_(d, yo) {
+  const telefono = String(d.telefono === undefined || d.telefono === null ? "" : d.telefono).trim();
+  const nombre = textoMax_(d.nombre, 60, "El nombre del contacto");
+  if (!telefono || !telefonoPagoValido_(telefono))
+    throw fail_("El teléfono de contacto no es válido (de 7 a 15 dígitos)");
+  PropertiesService.getScriptProperties().setProperty(
+    "CONTACTO_PAGO",
+    JSON.stringify({ nombre: nombre, telefono: telefono }),
+  );
+  registrar_(yo.usuario, yo.rol, "Contacto de pagos cambiado", nombre + " " + telefono, "plataforma", "");
+  return { nombre: nombre, telefono: telefono };
+}
+
+const diasEntre_ = (desde, hasta) => {
+  const f = (t) => {
+    const p = String(t).split("-").map(Number);
+    return Date.UTC(p[0], p[1] - 1, p[2]);
+  };
+  return Math.round((f(hasta) - f(desde)) / 86400000);
+};
+
+// Estado del pago de una empresa: sin_fecha | al_dia | por_vencer | vencido (`dias` = días que faltan, negativo si ya pasó)
+function pagosDe_(e) {
+  const fechaPago = fechaReal_(e.fechaPago) ? String(e.fechaPago) : "";
+  const pagadoHasta = fechaReal_(e.pagadoHasta) ? String(e.pagadoHasta) : "";
+  const contacto = contactoGlobal_();
+  const r = {
+    fechaPago: fechaPago,
+    pagadoHasta: pagadoHasta,
+    contactoPago: String(e.contactoPago || ""),
+    contacto: {
+      nombre: contacto.nombre,
+      telefono: String(e.contactoPago || "") || contacto.telefono,
+    },
+    estado: "sin_fecha",
+    dias: null,
+  };
+  if (!fechaPago) return r;
+  const hoy = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  r.dias = diasEntre_(hoy, fechaPago);
+  r.estado =
+    pagadoHasta && pagadoHasta >= fechaPago
+      ? "al_dia"
+      : r.dias < 0
+        ? "vencido"
+        : r.dias <= DIAS_AVISO_PAGO
+          ? "por_vencer"
+          : "al_dia";
+  return r;
+}
+
+function guardarPagos_(empresa, d, yo) {
+  const fecha = (v, nombre) => {
+    const t = String(v === undefined || v === null ? "" : v).trim();
+    if (t && !fechaReal_(t)) throw fail_(nombre + " no es válida");
+    return t;
+  };
+  const contacto = String(d.contactoPago === undefined || d.contactoPago === null ? "" : d.contactoPago).trim();
+  if (contacto && !telefonoPagoValido_(contacto))
+    throw fail_("El teléfono de contacto no es válido (de 7 a 15 dígitos)");
+  const nuevos = {
+    fechaPago: fecha(d.fechaPago, "La fecha de pago"),
+    pagadoHasta: fecha(d.pagadoHasta, "La fecha hasta la que ha pagado"),
+    contactoPago: contacto,
+  };
+  completarColumnas_(EMPRESAS); // las hojas anteriores reciben las columnas de pagos
+  const fila = columna_(EMPRESAS, "id").indexOf(empresa.id) + 2;
+  escribir_(
+    EMPRESAS,
+    fila,
+    Object.assign({}, leerFila_(EMPRESAS, fila), nuevos, {
+      modificadoPor: yo.usuario,
+      actualizado: new Date().toISOString(),
+    }),
+  );
+  olvidarEmpresas_();
+  registrar_(
+    yo.usuario,
+    yo.rol,
+    "Pagos de la empresa cambiados",
+    empresa.nombre +
+      " — fecha de pago " + (nuevos.fechaPago || "sin fecha") +
+      ", pagado hasta " + (nuevos.pagadoHasta || "sin pago"),
+    "empresa:" + empresa.id,
+    empresa.id,
+  );
+  return pagosDe_(Object.assign({}, empresa, nuevos));
+}
+
+// Aviso de pago para los administradores: no se guarda, se arma con el estado actual (siempre al día y sin duplicados)
+function avisoDePago_(yo) {
+  if (yo.rol !== "admin") return null;
+  const e = empresaPorId_(yo.empresaId);
+  if (!e) return null;
+  const p = pagosDe_(e);
+  if (p.estado !== "por_vencer" && p.estado !== "vencido") return null;
+  const dd = (f) => f.split("-").reverse().join("-");
+  const contacto = p.contacto.telefono
+    ? "Para realizar el pago comunícate" +
+      (p.contacto.nombre ? " con " + p.contacto.nombre : "") +
+      " al " + p.contacto.telefono + "."
+    : "Para realizar el pago comunícate con el administrador de la plataforma.";
+  const vencido = p.estado === "vencido";
+  return {
+    id: "pago",
+    usuario: yo.usuario,
+    tipo: "pago",
+    titulo: vencido ? "Pago vencido" : "Fecha de pago próxima",
+    mensaje:
+      (vencido
+        ? "Tu pago venció el " + dd(p.fechaPago) + ". "
+        : p.dias === 0
+          ? "Tu pago vence hoy (" + dd(p.fechaPago) + "). "
+          : "Tu pago vence el " + dd(p.fechaPago) + " (en " + p.dias + (p.dias === 1 ? " día" : " días") + "). ") +
+      contacto,
+    ref: "pago",
+    creado: new Date().toISOString(),
+    leida: false,
+  };
+}
+
+// ---------- Root: precios, costos y movimientos por empresa ----------
+const PRECIO_MAX = 100000;
+const preciosDe_ = (e) => ({
+  precioBase: Number(e.precioBase) || 0,
+  precioAdmin: Number(e.precioAdmin) || 0,
+  precioTecnico: Number(e.precioTecnico) || 0,
+});
+
+// Costo del período: base fija + cada administrador y técnico en uso. Se informa también cuánto sería por todos los registrados.
+function costosDe_(uso, p) {
+  const redondear = (n) => Math.round(n * 100) / 100;
+  const a = uso.resumen.admins;
+  const t = uso.resumen.tecnicos;
+  return {
+    moneda: "USD",
+    porUso: redondear(p.precioBase + a.enUso * p.precioAdmin + t.enUso * p.precioTecnico),
+    porUsuarios: redondear(p.precioBase + a.total * p.precioAdmin + t.total * p.precioTecnico),
+    detalle: {
+      base: redondear(p.precioBase),
+      admins: redondear(a.enUso * p.precioAdmin),
+      tecnicos: redondear(t.enUso * p.precioTecnico),
+    },
+  };
+}
+
+function guardarPrecios_(empresa, d, yo) {
+  const valor = (v, nombre) => {
+    const n = Number(String(v === undefined || v === null ? "" : v).replace(",", "."));
+    if (isNaN(n) || n < 0 || n > PRECIO_MAX)
+      throw fail_(nombre + " no es válido (de 0 a " + PRECIO_MAX + ")");
+    return Math.round(n * 100) / 100;
+  };
+  const nuevos = {
+    precioBase: valor(d.precioBase, "El precio base"),
+    precioAdmin: valor(d.precioAdmin, "El precio por administrador"),
+    precioTecnico: valor(d.precioTecnico, "El precio por técnico"),
+  };
+  completarColumnas_(EMPRESAS); // las hojas anteriores reciben las columnas de precios
+  const fila = columna_(EMPRESAS, "id").indexOf(empresa.id) + 2;
+  escribir_(
+    EMPRESAS,
+    fila,
+    Object.assign({}, leerFila_(EMPRESAS, fila), nuevos, {
+      modificadoPor: yo.usuario,
+      actualizado: new Date().toISOString(),
+    }),
+  );
+  olvidarEmpresas_();
+  registrar_(
+    yo.usuario,
+    yo.rol,
+    "Precios de la empresa cambiados",
+    empresa.nombre +
+      " — base " + nuevos.precioBase +
+      ", administrador " + nuevos.precioAdmin +
+      ", técnico " + nuevos.precioTecnico,
+    "empresa:" + empresa.id,
+    empresa.id,
+  );
+  return nuevos;
+}
+
+/**
+ * empresas_movimientos { id, desde?, hasta?, usuario?, limit (50, máx. 200), offset } -> { items, total, hasMore }
+ * Lo que hicieron los administradores y técnicos de la empresa (más reciente primero), tal como quedó en su Bitácora.
+ */
+function movimientosDe_(empresa, req, us) {
+  const limite = entero_(req.limit, 50, 1, 200);
+  const offset = entero_(req.offset, 0, 0, 1000000);
+  const desde = fechaReal_(req.desde) ? String(req.desde) : "";
+  const hasta = fechaReal_(req.hasta) ? String(req.hasta) : "";
+  const unico = String(req.usuario || "").trim().toLowerCase();
+  const equipo = {};
+  us.forEach((u) => {
+    if (u.empresaId === empresa.id && (u.rol === "admin" || u.rol === "tecnico"))
+      equipo[u.usuario] = u;
+  });
+  const items = enEmpresa_(empresa.id, () => leer_(BITACORA))
+    .filter(
+      (b) =>
+        b.empresaId === empresa.id &&
+        equipo[b.usuario] &&
+        (!unico || b.usuario === unico) &&
+        (!desde || b.fecha >= desde) &&
+        (!hasta || b.fecha <= hasta),
+    )
+    .map((b, i) => Object.assign({ _i: i }, b))
+    // la hora llega solo hasta el minuto: dentro del mismo minuto manda el orden en que se registraron
+    .sort(
+      (a, b) =>
+        menorQue_(b.fecha + " " + b.hora, a.fecha + " " + a.hora) || b._i - a._i,
+    )
+    .map((b) => ({
+      fecha: b.fecha,
+      hora: b.hora,
+      usuario: b.usuario,
+      nombre: equipo[b.usuario].nombre,
+      rol: b.rol,
+      accion: b.accion,
+      detalle: b.detalle,
+      ref: b.ref,
+    }));
+  return {
+    items: items.slice(offset, offset + limite),
+    total: items.length,
+    hasMore: offset + limite < items.length,
+  };
 }
 
 // ---------- Inicio (dashboard): cifras según lo que cada rol puede ver ----------

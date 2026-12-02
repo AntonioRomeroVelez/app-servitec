@@ -541,6 +541,25 @@ async function demo(action, p, token) {
     }
     case 'usuarios_disponible':
       return usuarioValido(String(p.usuario || '').toLowerCase()) && !us.some((x) => x.usuario === String(p.usuario).toLowerCase())
+    case 'uso_list': {
+      // Demostración: sin Bitácora real, el uso sale de las visitas e informes guardados en este navegador
+      if (!esSuper) throw error('Sin permisos')
+      const visitas = leer(RECURSOS.visitas, [])
+      const informes = leer(RECURSOS.informes, [])
+      const lista = us
+        .filter((x) => !x.eliminado && (x.rol === 'admin' || x.rol === 'tecnico'))
+        .map((x) => {
+          const v = visitas.filter((i) => i.autor === x.usuario).length
+          const inf = informes.filter((i) => i.autor === x.usuario).length
+          const asignadas = visitas.filter((i) => i.responsable === x.usuario)
+          const acciones = v + inf
+          return { usuario: x.usuario, nombre: x.nombre, rol: x.rol, activo: !!x.activo, ingresos: 0, visitas: v, informes: inf, fotos: 0, otras: 0, visitasAsignadas: asignadas.length, visitasRealizadas: asignadas.filter((i) => i.estado === 'Realizada').length, ultimoIngreso: '', ultimaActividad: '', acciones, enUso: acciones > 0 }
+        })
+      const por = (rol) => lista.filter((x) => x.rol === rol)
+      const resumen = (l) => ({ total: l.length, enUso: l.filter((x) => x.enUso).length, sinUso: l.filter((x) => !x.enUso).length })
+      const suma = (c) => lista.reduce((t, x) => t + x[c], 0)
+      return { desde: p.desde, hasta: p.hasta, resumen: { admins: resumen(por('admin')), tecnicos: resumen(por('tecnico')), total: resumen(lista), ingresos: 0, visitas: suma('visitas'), informes: suma('informes'), fotos: 0 }, usuarios: lista }
+    }
     case 'usuarios_list':
       return us.filter((x) => !x.eliminado && (esSuper || x.rol !== 'superadmin')).map(publico)
     case 'usuarios_delete': {

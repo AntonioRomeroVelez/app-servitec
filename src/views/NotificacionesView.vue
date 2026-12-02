@@ -2,7 +2,7 @@
 import Cargando from '../components/Cargando.vue'
 import Vacio from '../components/Vacio.vue'
 import { ref, computed, watch, onMounted } from 'vue'
-import { Bell, BellRing, CalendarClock, CalendarPlus, CalendarX, ArrowRightLeft, ClipboardCheck, FileCheck, CheckCheck } from 'lucide-vue-next'
+import { Bell, BellRing, Wallet, CalendarClock, CalendarPlus, CalendarX, ArrowRightLeft, ClipboardCheck, FileCheck, CheckCheck } from 'lucide-vue-next'
 import { useNotificaciones } from '../composables/useNotificaciones'
 import { tiempoRelativo } from '../utils'
 import Paginador from '../components/Paginador.vue'
@@ -19,6 +19,7 @@ const ICONOS = {
   visita_cancelada: CalendarX,
   informe_finalizado: FileCheck,
   recordatorio: BellRing,
+  pago: Wallet,
 }
 
 function abrir(n) {

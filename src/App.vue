@@ -22,6 +22,7 @@ import ListaInformes from './views/ListaInformes.vue'
 import FormInforme from './views/FormInforme.vue'
 import DetalleInforme from './views/DetalleInforme.vue'
 import UsuariosView from './views/UsuariosView.vue'
+import UsoEmpresa from './components/UsoEmpresa.vue'
 import EmpresasView from './views/EmpresasView.vue'
 import Modal from './components/Modal.vue'
 import ClaveView from './views/ClaveView.vue'
@@ -39,7 +40,7 @@ import { Toaster } from 'vue-sonner'
 import { confirmar } from './composables/useConfirmar'
 import { puedeSalir } from './composables/useSinGuardar'
 import { useToast } from './composables/useToast'
-import { ArrowLeft, Bell, Building2, CalendarDays, CloudUpload, FileText, KeyRound, LayoutDashboard, List, Menu, MessageCircle, Plus, QrCode, Settings, ShieldCheck, Smartphone, UserRound } from 'lucide-vue-next'
+import { Activity, ArrowLeft, Bell, Building2, CalendarDays, CloudUpload, FileText, KeyRound, LayoutDashboard, List, Menu, MessageCircle, Plus, QrCode, Settings, ShieldCheck, Smartphone, UserRound } from 'lucide-vue-next'
 import MenuLateral from './components/MenuLateral.vue'
 import { estado as estadoRed } from './offline/estado'
 
@@ -93,6 +94,7 @@ const TITULOS = {
   pendientes: 'Cambios pendientes',
   clientes: 'Clientes',
   ajustes: 'Personalizar la empresa',
+  uso: 'Uso del equipo',
   whatsapp: 'WhatsApp',
   instalar: 'Instalar la app',
   qr: 'Código QR de instalación',
@@ -103,7 +105,7 @@ const titulo = computed(() => {
   if (vista.value === 'usuarios' && esSuper.value) return 'Administradores'
   return TITULOS[vista.value]
 })
-const esPrincipal = computed(() => ['dashboard', 'agenda', 'informes', 'clientes', 'usuarios', 'empresas', 'ajustes', 'whatsapp', 'instalar', 'qr'].includes(vista.value))
+const esPrincipal = computed(() => ['dashboard', 'agenda', 'informes', 'clientes', 'usuarios', 'empresas', 'ajustes', 'uso', 'whatsapp', 'instalar', 'qr'].includes(vista.value))
 const error = computed(() => V.error.value || I.error.value)
 watch(error, (e) => e && vista.value !== 'usuarios' && toast.error(e))
 const cargando = computed(() => V.cargando.value || I.cargando.value)
@@ -406,6 +408,7 @@ const arbol = computed(() => {
       hoja('dashboard', 'Inicio', ['dashboard'], { icono: LayoutDashboard }),
       ajustes(),
       hoja('usuarios', 'Administradores', ['usuarios'], { icono: ShieldCheck }),
+      hoja('uso', 'Uso del equipo', ['uso'], { icono: Activity }),
       cuenta(),
     ].filter(Boolean)
   }
@@ -585,6 +588,7 @@ async function salirDelMenu() {
       <QrInstalarView v-else-if="vista === 'qr' && (puedeAgendar || esSuper)" />
       <ClaveView v-else-if="vista === 'clave'" @listo="ir('dashboard')" />
       <UsuariosView v-else-if="vista === 'usuarios' && puedeUsuarios" />
+      <UsoEmpresa v-else-if="vista === 'uso' && esSuper" />
       <EmpresasView v-else-if="vista === 'empresas' && esPlataforma" />
     </main>
 
